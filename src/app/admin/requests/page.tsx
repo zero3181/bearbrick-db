@@ -29,6 +29,14 @@ interface EditRequest {
   users: { name: string | null; email: string }
 }
 
+interface HistoryRequest extends EditRequest {
+  status: 'APPROVED' | 'REJECTED'
+  reviewedAt: string | null
+  reviewer: { name: string | null; email: string } | null
+}
+
+type View = 'pending' | 'history'
+
 interface Series {
   id: string
   name: string
@@ -47,6 +55,11 @@ export default function AdminRequestsPage() {
   const [categoryList, setCategoryList] = useState<Category[]>([])
   const [loading, setLoading] = useState(true)
   const [processingId, setProcessingId] = useState<string | null>(null)
+  const [view, setView] = useState<View>('pending')
+  const [history, setHistory] = useState<HistoryRequest[]>([])
+  const [historyCursor, setHistoryCursor] = useState<string | null>(null)
+  const [historyLoaded, setHistoryLoaded] = useState(false)
+  const [historyLoading, setHistoryLoading] = useState(false)
 
   useEffect(() => {
     if (status === 'loading') return
@@ -79,6 +92,29 @@ export default function AdminRequestsPage() {
     }
   }
 
+  const fetchHistory = async (cursor: string | null) => {
+    setHistoryLoading(true)
+    try {
+      const qs = cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''
+      const res = await fetch(`/api/admin/edit-requests?view=history${qs}`)
+      if (res.ok) {
+        const data: { requests: HistoryRequest[]; nextCursor: string | null } = await res.json()
+        setHistory((prev) => (cursor ? [...prev, ...data.requests] : data.requests))
+        setHistoryCursor(data.nextCursor)
+        setHistoryLoaded(true)
+      }
+    } catch (error) {
+      console.error('Failed to fetch request history:', error)
+    } finally {
+      setHistoryLoading(false)
+    }
+  }
+
+  const switchView = (next: View) => {
+    setView(next)
+    if (next === 'history' && !historyLoaded) fetchHistory(null)
+  }
+
   const seriesName = (id: string | null | undefined) => {
     if (!id) return '(없음)'
     return seriesList.find((s) => s.id === id)?.name || id
@@ -99,6 +135,9 @@ export default function AdminRequestsPage() {
       })
       if (res.ok) {
         setRequests((prev) => prev.filter((r) => r.id !== id))
+        // Refetch the history from the top next time it's opened, so the
+        // request just reviewed shows up first.
+        setHistoryLoaded(false)
       } else {
         alert('처리 실패')
       }
@@ -128,6 +167,109 @@ export default function AdminRequestsPage() {
     )
   }
 
+  const renderDiff = (req: EditRequest) => (
+    <>
+      {req.description && (
+        <p className="text-sm bg-gray-50 border rounded p-3 mb-4">사유: {req.description}</p>
+      )}
+
+      <div className="space-y-1 mb-4">
+        <Field label="이름" oldVal={req.oldData?.name || ''} newVal={req.newData.name || ''} />
+        <Field
+          label="시리즈"
+          oldVal={seriesName(req.oldData?.seriesId)}
+          newVal={seriesName(req.newData.seriesId)}
+        />
+        <Field
+          label="카테고리"
+          oldVal={categoryName(req.oldData?.categoryId)}
+          newVal={categoryName(req.newData.categoryId)}
+        />
+        <Field label="설명" oldVal={req.oldData?.description || ''} newVal={req.newData.description || ''} />
+        <Field
+          label="시크릿"
+          oldVal={req.oldData?.isSecret ? '예' : '아니오'}
+          newVal={req.newData.isSecret ? '예' : '아니오'}
+        />
+        <Field
+          label="확률"
+          oldVal={req.oldData?.rarityPercentage != null ? `${req.oldData.rarityPercentage}%` : ''}
+          newVal={req.newData.rarityPercentage != null ? `${req.newData.rarityPercentage}%` : ''}
+        />
+      </div>
+
+      {req.type === 'NEW_ITEM' ? (
+        req.newData.imageUrl && (
+          <div className="mb-4">
+            <p className="text-sm text-gray-500 mb-1">첨부 이미지</p>
+            <img src={req.newData.imageUrl} alt="" className="w-32 h-32 object-cover object-top rounded border" />
+          </div>
+        )
+      ) : (
+        (req.oldData?.imageUrl || req.newData.imageUrl) && (
+          <div className="mb-4">
+            <p className="text-sm text-gray-500 mb-1">이미지</p>
+            <div className="flex items-center gap-3">
+              <div className="text-center">
+                {req.oldData?.imageUrl ? (
+                  <img
+                    src={req.oldData.imageUrl}
+                    alt=""
+                    className="w-32 h-32 object-cover object-top rounded border"
+                  />
+                ) : (
+                  <div className="w-32 h-32 flex items-center justify-center rounded border border-dashed text-xs text-gray-400">
+                    없음
+                  </div>
+                )}
+                <p className="text-xs text-gray-400 mt-1">기존</p>
+              </div>
+              {req.newData.imageUrl && req.newData.imageUrl !== req.oldData?.imageUrl && (
+                <>
+                  <span className="text-gray-300">→</span>
+                  <div className="text-center">
+                    <img
+                      src={req.newData.imageUrl}
+                      alt=""
+                      className="w-32 h-32 object-cover object-top rounded border-2 border-blue-500"
+                    />
+                    <p className="text-xs text-blue-600 font-medium mt-1">변경 후</p>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        )
+      )}
+    </>
+  )
+
+  const typeBadge = (req: EditRequest) =>
+    req.type === 'NEW_ITEM' ? (
+      <span className="inline-block px-2 py-0.5 text-xs font-semibold rounded-full bg-green-50 text-green-700">
+        신규
+      </span>
+    ) : (
+      <span className="inline-block px-2 py-0.5 text-xs font-semibold rounded-full bg-blue-50 text-blue-700">
+        수정
+      </span>
+    )
+
+  // A deleted bearbrick leaves its requests with no bearbricks row; fall back
+  // to the name captured in the request itself.
+  const titleFor = (req: EditRequest) =>
+    req.bearbricks ? (
+      <Link href={`/bearbricks/${req.bearbricks.id}`} className="text-lg font-bold text-blue-600 hover:underline">
+        {req.bearbricks.name}
+      </Link>
+    ) : req.type === 'NEW_ITEM' ? (
+      <span className="text-lg font-bold text-gray-900">{req.newData.name || '신규 베어브릭'}</span>
+    ) : (
+      <span className="text-lg font-bold text-gray-400">
+        {req.oldData?.name || req.newData.name || '베어브릭'} <span className="text-sm font-normal">(삭제됨)</span>
+      </span>
+    )
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -149,10 +291,78 @@ export default function AdminRequestsPage() {
       <div className="max-w-5xl mx-auto px-4 pt-6">
         <AdminTabs />
         <h1 className="text-2xl font-bold text-gray-900">수정 요청 승인</h1>
+        <div className="mt-4 inline-flex rounded-lg bg-gray-100 p-1 text-sm">
+          {([
+            ['pending', `대기 중${requests.length ? ` ${requests.length}` : ''}`],
+            ['history', '처리 내역'],
+          ] as const).map(([key, label]) => (
+            <button
+              key={key}
+              onClick={() => switchView(key)}
+              className={`px-4 py-1.5 rounded-md font-medium transition-colors ${
+                view === key ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <main className="max-w-5xl mx-auto px-4 py-8 space-y-6">
-        {requests.length === 0 ? (
+        {view === 'history' ? (
+          !historyLoaded ? (
+            <div className="flex justify-center py-12">
+              <LoadingSpinner />
+            </div>
+          ) : history.length === 0 ? (
+            <p className="text-center text-gray-500 py-12">처리된 수정 요청이 없습니다</p>
+          ) : (
+            <>
+              {history.map((req) => (
+                <div key={req.id} className="bg-white rounded-lg shadow p-6">
+                  <div className="flex justify-between items-start gap-4 mb-4">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        {typeBadge(req)}
+                        {titleFor(req)}
+                      </div>
+                      <p className="text-sm text-gray-500 mt-1">
+                        요청자: {req.users.name || req.users.email} · {new Date(req.createdAt).toLocaleString('ko-KR')}
+                      </p>
+                      <p className="text-sm text-gray-500">
+                        처리자: {req.reviewer ? req.reviewer.name || req.reviewer.email : '(알 수 없음)'}
+                        {req.reviewedAt && ` · ${new Date(req.reviewedAt).toLocaleString('ko-KR')}`}
+                      </p>
+                    </div>
+                    {req.status === 'APPROVED' ? (
+                      <span className="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-blue-50 text-blue-700">
+                        승인됨
+                      </span>
+                    ) : (
+                      <span className="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-red-50 text-red-700">
+                        거절됨
+                      </span>
+                    )}
+                  </div>
+
+                  {renderDiff(req)}
+                </div>
+              ))}
+              {historyCursor && (
+                <div className="flex justify-center">
+                  <button
+                    onClick={() => fetchHistory(historyCursor)}
+                    disabled={historyLoading}
+                    className="px-4 py-2 text-sm rounded border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                  >
+                    {historyLoading ? '불러오는 중…' : '더 보기'}
+                  </button>
+                </div>
+              )}
+            </>
+          )
+        ) : requests.length === 0 ? (
           <p className="text-center text-gray-500 py-12">대기 중인 수정 요청이 없습니다</p>
         ) : (
           requests.map((req) => (
@@ -160,22 +370,8 @@ export default function AdminRequestsPage() {
               <div className="flex justify-between items-start mb-4">
                 <div>
                   <div className="flex items-center gap-2">
-                    {req.type === 'NEW_ITEM' ? (
-                      <span className="inline-block px-2 py-0.5 text-xs font-semibold rounded-full bg-green-50 text-green-700">
-                        신규
-                      </span>
-                    ) : (
-                      <span className="inline-block px-2 py-0.5 text-xs font-semibold rounded-full bg-blue-50 text-blue-700">
-                        수정
-                      </span>
-                    )}
-                    {req.bearbricks ? (
-                      <Link href={`/bearbricks/${req.bearbricks.id}`} className="text-lg font-bold text-blue-600 hover:underline">
-                        {req.bearbricks.name}
-                      </Link>
-                    ) : (
-                      <span className="text-lg font-bold text-gray-900">신규 베어브릭</span>
-                    )}
+                    {typeBadge(req)}
+                    {titleFor(req)}
                   </div>
                   <p className="text-sm text-gray-500 mt-1">
                     요청자: {req.users.name || req.users.email} · {new Date(req.createdAt).toLocaleString('ko-KR')}
@@ -183,78 +379,7 @@ export default function AdminRequestsPage() {
                 </div>
               </div>
 
-              {req.description && (
-                <p className="text-sm bg-gray-50 border rounded p-3 mb-4">사유: {req.description}</p>
-              )}
-
-              <div className="space-y-1 mb-4">
-                <Field label="이름" oldVal={req.oldData?.name || ''} newVal={req.newData.name || ''} />
-                <Field
-                  label="시리즈"
-                  oldVal={seriesName(req.oldData?.seriesId)}
-                  newVal={seriesName(req.newData.seriesId)}
-                />
-                <Field
-                  label="카테고리"
-                  oldVal={categoryName(req.oldData?.categoryId)}
-                  newVal={categoryName(req.newData.categoryId)}
-                />
-                <Field label="설명" oldVal={req.oldData?.description || ''} newVal={req.newData.description || ''} />
-                <Field
-                  label="시크릿"
-                  oldVal={req.oldData?.isSecret ? '예' : '아니오'}
-                  newVal={req.newData.isSecret ? '예' : '아니오'}
-                />
-                <Field
-                  label="확률"
-                  oldVal={req.oldData?.rarityPercentage != null ? `${req.oldData.rarityPercentage}%` : ''}
-                  newVal={req.newData.rarityPercentage != null ? `${req.newData.rarityPercentage}%` : ''}
-                />
-              </div>
-
-              {req.type === 'NEW_ITEM' ? (
-                req.newData.imageUrl && (
-                  <div className="mb-4">
-                    <p className="text-sm text-gray-500 mb-1">첨부 이미지</p>
-                    <img src={req.newData.imageUrl} alt="" className="w-32 h-32 object-cover object-top rounded border" />
-                  </div>
-                )
-              ) : (
-                (req.oldData?.imageUrl || req.newData.imageUrl) && (
-                  <div className="mb-4">
-                    <p className="text-sm text-gray-500 mb-1">이미지</p>
-                    <div className="flex items-center gap-3">
-                      <div className="text-center">
-                        {req.oldData?.imageUrl ? (
-                          <img
-                            src={req.oldData.imageUrl}
-                            alt=""
-                            className="w-32 h-32 object-cover object-top rounded border"
-                          />
-                        ) : (
-                          <div className="w-32 h-32 flex items-center justify-center rounded border border-dashed text-xs text-gray-400">
-                            없음
-                          </div>
-                        )}
-                        <p className="text-xs text-gray-400 mt-1">기존</p>
-                      </div>
-                      {req.newData.imageUrl && req.newData.imageUrl !== req.oldData?.imageUrl && (
-                        <>
-                          <span className="text-gray-300">→</span>
-                          <div className="text-center">
-                            <img
-                              src={req.newData.imageUrl}
-                              alt=""
-                              className="w-32 h-32 object-cover object-top rounded border-2 border-blue-500"
-                            />
-                            <p className="text-xs text-blue-600 font-medium mt-1">변경 후</p>
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                )
-              )}
+              {renderDiff(req)}
 
               <div className="flex gap-3">
                 <button

@@ -2,20 +2,68 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { requireAdmin } from '@/lib/serverAuth'
 
+const HISTORY_PAGE_SIZE = 30
+
+const include = {
+  bearbricks: { select: { id: true, name: true } },
+  users: { select: { name: true, email: true } },
+} as const
+
+// GET                      -> pending requests, oldest first (review queue;
+//                             TopMenu also counts these for the badge)
+// GET ?view=history[&cursor=<id>] -> approved/rejected requests, most recently
+//                             reviewed first, paged, with the reviewer attached
 export async function GET(request: NextRequest) {
   const session = await requireAdmin(request)
   if (!session) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  const requests = await prisma.edit_requests.findMany({
-    where: { status: 'PENDING' },
-    include: {
-      bearbricks: { select: { id: true, name: true } },
-      users: { select: { name: true, email: true } },
-    },
-    orderBy: { createdAt: 'asc' },
+  const { searchParams } = new URL(request.url)
+
+  if (searchParams.get('view') !== 'history') {
+    const requests = await prisma.edit_requests.findMany({
+      where: { status: 'PENDING' },
+      include,
+      orderBy: { createdAt: 'asc' },
+    })
+    return NextResponse.json(requests)
+  }
+
+  const cursor = searchParams.get('cursor')
+  const rows = await prisma.edit_requests.findMany({
+    where: { status: { in: ['APPROVED', 'REJECTED'] } },
+    include,
+    // Postgres puts NULLs first on DESC; any row reviewed before reviewedAt
+    // was recorded belongs at the end, not the top.
+    orderBy: [{ reviewedAt: { sort: 'desc', nulls: 'last' } }, { id: 'desc' }],
+    take: HISTORY_PAGE_SIZE + 1,
+    ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
   })
 
-  return NextResponse.json(requests)
+  const hasMore = rows.length > HISTORY_PAGE_SIZE
+  const page = hasMore ? rows.slice(0, HISTORY_PAGE_SIZE) : rows
+
+  // reviewedById has no Prisma relation, so resolve reviewer names in one query.
+  const reviewerIds = [...new Set(page.map((r) => r.reviewedById).filter((id): id is string => !!id))]
+  const reviewers = reviewerIds.length
+    ? await prisma.user.findMany({
+        where: { id: { in: reviewerIds } },
+        select: { id: true, name: true, nickname: true, email: true },
+      })
+    : []
+  const reviewerById = new Map(reviewers.map((u) => [u.id, u]))
+
+  return NextResponse.json({
+    requests: page.map((r) => {
+      const reviewer = r.reviewedById ? reviewerById.get(r.reviewedById) : undefined
+      return {
+        ...r,
+        reviewer: reviewer
+          ? { name: reviewer.nickname || reviewer.name, email: reviewer.email }
+          : null,
+      }
+    }),
+    nextCursor: hasMore ? page[page.length - 1].id : null,
+  })
 }

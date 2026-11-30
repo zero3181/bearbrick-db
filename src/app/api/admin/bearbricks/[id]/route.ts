@@ -22,8 +22,15 @@ export async function DELETE(
       select: { url: true },
     })
 
+    // Edit requests are the review history, so detach them instead of deleting.
+    // Pending ones for this bearbrick are rejected, since there is nothing left
+    // to apply them to.
     await prisma.$transaction([
-      prisma.edit_requests.deleteMany({ where: { bearbrickId: id } }),
+      prisma.edit_requests.updateMany({
+        where: { bearbrickId: id, status: 'PENDING' },
+        data: { status: 'REJECTED', reviewedById: session.user.id, reviewedAt: new Date() },
+      }),
+      prisma.edit_requests.updateMany({ where: { bearbrickId: id }, data: { bearbrickId: null } }),
       prisma.image_requests.deleteMany({ where: { bearbrickId: id } }),
       prisma.bearbrick.delete({ where: { id: id } }),
     ])
