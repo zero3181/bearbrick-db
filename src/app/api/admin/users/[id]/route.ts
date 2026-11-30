@@ -5,15 +5,16 @@ import { requireOwner } from '@/lib/serverAuth'
 
 export async function PATCH(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params
   const session = await requireOwner(request)
   if (!session) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
   const { role } = await request.json()
-  const userId = params.id
+  const userId = id
 
   if (!role || !Object.values(UserRole).includes(role)) {
     return NextResponse.json({ error: 'A valid role is required' }, { status: 400 })

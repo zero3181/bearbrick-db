@@ -3,11 +3,12 @@ import { prisma } from '@/lib/prisma'
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params
   try {
     const bearbrick = await prisma.bearbrick.findUnique({
-      where: { id: params.id },
+      where: { id: id },
       include: {
         images: {
           select: {
@@ -44,7 +45,7 @@ export async function GET(
     }
 
     const latestApprovedEdit = await prisma.edit_requests.findFirst({
-      where: { bearbrickId: params.id, status: 'APPROVED' },
+      where: { bearbrickId: id, status: 'APPROVED' },
       orderBy: { reviewedAt: 'desc' },
       select: { users: { select: { nickname: true, showCredit: true } } },
     })
