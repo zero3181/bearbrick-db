@@ -15,8 +15,9 @@ interface NewData {
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params
   const session = await requireAdmin(request)
   if (!session) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -29,7 +30,7 @@ export async function POST(
     return NextResponse.json({ error: 'Invalid action' }, { status: 400 })
   }
 
-  const editRequest = await prisma.edit_requests.findUnique({ where: { id: params.id } })
+  const editRequest = await prisma.edit_requests.findUnique({ where: { id: id } })
   if (!editRequest) {
     return NextResponse.json({ error: 'Request not found' }, { status: 404 })
   }
@@ -39,7 +40,7 @@ export async function POST(
 
   if (action === 'reject') {
     await prisma.edit_requests.update({
-      where: { id: params.id },
+      where: { id: id },
       data: { status: 'REJECTED', reviewedById: session.user.id, reviewedAt: new Date() },
     })
     return NextResponse.json({ success: true })
@@ -86,7 +87,7 @@ export async function POST(
         // "who submitted this" credit lookup (latest approved edit_request
         // per bearbrickId) picks it up with no extra plumbing.
         await tx.edit_requests.update({
-          where: { id: params.id },
+          where: { id: id },
           data: { status: 'APPROVED', reviewedById: session.user.id, reviewedAt: new Date(), bearbrickId: created.id },
         })
       })
@@ -137,7 +138,7 @@ export async function POST(
       }
 
       await tx.edit_requests.update({
-        where: { id: params.id },
+        where: { id: id },
         data: { status: 'APPROVED', reviewedById: session.user.id, reviewedAt: new Date() },
       })
     })

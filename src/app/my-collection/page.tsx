@@ -74,7 +74,7 @@ function ProgressBar({ percent }: { percent: number }) {
 }
 
 // Fallback only, for a series whose Basic photo color couldn't be extracted
-// (see extract_series_colors.js) - keeps the badge grid from going back to
+// (see scripts/one-off/extract_series_colors.js) - keeps the badge grid from going back to
 // a wall of identical rings for those few series instead of erroring out.
 const SERIES_COLOR_PALETTE = [
   '#0891b2', // cyan

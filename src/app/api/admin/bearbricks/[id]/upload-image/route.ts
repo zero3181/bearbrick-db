@@ -5,8 +5,9 @@ import { normalizeImageInBackground } from '@/lib/normalizeImage'
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params
   try {
     const session = await requireAdmin(request)
     if (!session) {
@@ -25,14 +26,14 @@ export async function POST(
       data: {
         url: imageUrl,
         isPrimary: isPrimary || false,
-        bearbrickId: params.id,
+        bearbrickId: id,
         uploadedById: session.user.id,
       },
     })
 
     // Respond immediately with the raw upload; swap in a background-cropped
     // version once it's ready so the request doesn't wait on it.
-    after(() => normalizeImageInBackground(image.id, imageUrl, params.id))
+    after(() => normalizeImageInBackground(image.id, imageUrl, id))
 
     return NextResponse.json(image)
   } catch (error) {

@@ -6,8 +6,9 @@ import { r2, R2_BUCKET } from '@/lib/r2'
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params
   try {
     const session = await requireAdmin(request)
     if (!session) {
@@ -17,14 +18,14 @@ export async function DELETE(
     // Cascade (onDelete: Cascade on BearbrickImage) only drops the DB rows,
     // so the image URLs have to be read out before that transaction runs.
     const images = await prisma.bearbrickImage.findMany({
-      where: { bearbrickId: params.id },
+      where: { bearbrickId: id },
       select: { url: true },
     })
 
     await prisma.$transaction([
-      prisma.edit_requests.deleteMany({ where: { bearbrickId: params.id } }),
-      prisma.image_requests.deleteMany({ where: { bearbrickId: params.id } }),
-      prisma.bearbrick.delete({ where: { id: params.id } }),
+      prisma.edit_requests.deleteMany({ where: { bearbrickId: id } }),
+      prisma.image_requests.deleteMany({ where: { bearbrickId: id } }),
+      prisma.bearbrick.delete({ where: { id: id } }),
     ])
 
     await Promise.all(

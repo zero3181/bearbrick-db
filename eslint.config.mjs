@@ -19,6 +19,8 @@ const eslintConfig = [
       "build/**",
       "next-env.d.ts",
       "src/generated/**",
+      // Plain-Node CommonJS one-off maintenance scripts, not app code.
+      "scripts/one-off/**",
     ],
   },
 ];

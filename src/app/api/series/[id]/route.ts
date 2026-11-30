@@ -4,8 +4,9 @@ import { requireAdmin } from '@/lib/serverAuth'
 
 export async function PATCH(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params
   try {
     const session = await requireAdmin(request)
     if (!session) {
@@ -17,7 +18,7 @@ export async function PATCH(
     if (typeof body.season === 'string') data.season = body.season
     if (typeof body.releaseYear === 'number') data.releaseYear = body.releaseYear
 
-    const series = await prisma.series.update({ where: { id: params.id }, data })
+    const series = await prisma.series.update({ where: { id: id }, data })
     return NextResponse.json(series)
   } catch (error) {
     console.error('Failed to update series:', error)
@@ -27,15 +28,16 @@ export async function PATCH(
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params
   try {
     const session = await requireAdmin(request)
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const count = await prisma.bearbrick.count({ where: { seriesId: params.id } })
+    const count = await prisma.bearbrick.count({ where: { seriesId: id } })
     if (count > 0) {
       return NextResponse.json(
         { error: `Series still has ${count} bearbrick(s) - remove them first` },
@@ -43,7 +45,7 @@ export async function DELETE(
       )
     }
 
-    await prisma.series.delete({ where: { id: params.id } })
+    await prisma.series.delete({ where: { id: id } })
 
     return NextResponse.json({ success: true })
   } catch (error) {

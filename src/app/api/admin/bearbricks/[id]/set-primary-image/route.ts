@@ -4,8 +4,9 @@ import { requireAdmin } from '@/lib/serverAuth'
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params
   try {
     const session = await requireAdmin(request)
     if (!session) {
@@ -22,7 +23,7 @@ export async function POST(
     // Set all images for this bearbrick to not primary
     await prisma.bearbrickImage.updateMany({
       where: {
-        bearbrickId: params.id,
+        bearbrickId: id,
       },
       data: {
         isPrimary: false,
