@@ -9,25 +9,25 @@ datasource db {
 }
 
 model Bearbrick {
-  id                String            @id @default(cuid())
+  id                String           @id @default(cuid())
   name              String
   sizePercentage    Int
   rarityPercentage  Float?
   estimatedQuantity Int?
-  materialType      String?           @default("ABS Plastic")
+  materialType      String?          @default("ABS Plastic")
   description       String?
-  isSecret          Boolean           @default(false)
-  createdAt         DateTime          @default(now())
-  updatedAt         DateTime          @updatedAt
+  isSecret          Boolean          @default(false)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
   seriesId          String
   categoryId        String?
   collaborationId   String?
   createdById       String
   images            BearbrickImage[]
-  categories        categories?       @relation(fields: [categoryId], references: [id])
-  collaborations    collaborations?   @relation(fields: [collaborationId], references: [id])
-  users             User              @relation(fields: [createdById], references: [id])
-  series            series            @relation(fields: [seriesId], references: [id])
+  categories        categories?      @relation(fields: [categoryId], references: [id])
+  collaborations    collaborations?  @relation(fields: [collaborationId], references: [id])
+  users             User             @relation(fields: [createdById], references: [id])
+  series            series           @relation(fields: [seriesId], references: [id])
   edit_requests     edit_requests[]
   image_requests    image_requests[]
   collectionItems   CollectionItem[]
@@ -89,7 +89,7 @@ model categories {
   description  String?
   rarityWeight Float       @default(1.0)
   createdAt    DateTime    @default(now())
-  updatedAt    DateTime @updatedAt
+  updatedAt    DateTime    @updatedAt
   bearbricks   Bearbrick[]
 }
 
@@ -100,25 +100,31 @@ model collaborations {
   type        String
   description String?
   createdAt   DateTime    @default(now())
-  updatedAt   DateTime @updatedAt
+  updatedAt   DateTime    @updatedAt
   bearbricks  Bearbrick[]
 }
 
 model edit_requests {
-  id            String          @id
-  description   String?
-  oldData       Json?
-  newData       Json
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime @updatedAt
-  reviewedAt    DateTime?
-  bearbrickId   String?
-  requestedById String
-  reviewedById  String?
-  type          EditRequestType
-  status        RequestStatus   @default(PENDING)
-  bearbricks    Bearbrick?      @relation(fields: [bearbrickId], references: [id])
-  users         User            @relation(fields: [requestedById], references: [id])
+  id                     String          @id
+  description            String?
+  oldData                Json?
+  newData                Json
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
+  reviewedAt             DateTime?
+  bearbrickId            String?
+  requestedById          String
+  reviewedById           String?
+  type                   EditRequestType
+  status                 RequestStatus   @default(PENDING)
+  // Set on approval of an INFO_UPDATE that changed the photo, so a rollback
+  // can remove exactly that image and restore the one it replaced.
+  appliedImageId         String?
+  previousPrimaryImageId String?
+  rolledBackAt           DateTime?
+  rolledBackById         String?
+  bearbricks             Bearbrick?      @relation(fields: [bearbrickId], references: [id])
+  users                  User            @relation(fields: [requestedById], references: [id])
 }
 
 model image_requests {
@@ -126,7 +132,7 @@ model image_requests {
   newImageUrl   String
   reason        String?
   createdAt     DateTime      @default(now())
-  updatedAt     DateTime @updatedAt
+  updatedAt     DateTime      @updatedAt
   reviewedAt    DateTime?
   bearbrickId   String
   requestedById String
@@ -158,7 +164,7 @@ model series {
   description String?
   basicColor  String?
   createdAt   DateTime    @default(now())
-  updatedAt   DateTime @updatedAt
+  updatedAt   DateTime    @updatedAt
   bearbricks  Bearbrick[]
 }
 
@@ -169,7 +175,7 @@ model user_submitted_images {
   description                                      String?
   status                                           SubmissionStatus @default(PENDING)
   createdAt                                        DateTime         @default(now())
-  updatedAt                                        DateTime @updatedAt
+  updatedAt                                        DateTime         @updatedAt
   reviewedAt                                       DateTime?
   submittedById                                    String
   reviewedById                                     String?
@@ -187,7 +193,7 @@ model User {
   showCredit                                                       Boolean                 @default(false)
   role                                                             UserRole                @default(USER)
   createdAt                                                        DateTime                @default(now())
-  updatedAt                                                        DateTime @updatedAt
+  updatedAt                                                        DateTime                @updatedAt
   Account                                                          Account[]
   Session                                                          Session[]
   bearbrick_images                                                 BearbrickImage[]
@@ -213,6 +219,7 @@ enum RequestStatus {
   PENDING
   APPROVED
   REJECTED
+  ROLLED_BACK
 }
 
 enum SubmissionStatus {

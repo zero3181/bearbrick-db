@@ -69,6 +69,7 @@ export async function DELETE(request: NextRequest) {
     prisma.bearbrickImage.updateMany({ where: { uploadedById: userId }, data: { uploadedById: deletedUserId } }),
     prisma.edit_requests.updateMany({ where: { requestedById: userId }, data: { requestedById: deletedUserId } }),
     prisma.edit_requests.updateMany({ where: { reviewedById: userId }, data: { reviewedById: deletedUserId } }),
+    prisma.edit_requests.updateMany({ where: { rolledBackById: userId }, data: { rolledBackById: deletedUserId } }),
     prisma.image_requests.updateMany({ where: { requestedById: userId }, data: { requestedById: deletedUserId } }),
     prisma.image_requests.updateMany({ where: { reviewedById: userId }, data: { reviewedById: deletedUserId } }),
     prisma.user_submitted_images.updateMany({ where: { submittedById: userId }, data: { submittedById: deletedUserId } }),

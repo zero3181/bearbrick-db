@@ -113,6 +113,7 @@ export async function POST(
   if ('rarityPercentage' in newData) bearbrickUpdate.rarityPercentage = newData.rarityPercentage ?? null
 
   let updatedImageId: string | null = null
+  let previousPrimaryImageId: string | null = null
 
   try {
     await prisma.$transaction(async (tx) => {
@@ -122,6 +123,11 @@ export async function POST(
       })
 
       if (newData.imageUrl) {
+        const previousPrimary = await tx.bearbrickImage.findFirst({
+          where: { bearbrickId: editRequest.bearbrickId!, isPrimary: true },
+          select: { id: true },
+        })
+        previousPrimaryImageId = previousPrimary?.id ?? null
         await tx.bearbrickImage.updateMany({
           where: { bearbrickId: editRequest.bearbrickId! },
           data: { isPrimary: false },
@@ -139,7 +145,14 @@ export async function POST(
 
       await tx.edit_requests.update({
         where: { id: id },
-        data: { status: 'APPROVED', reviewedById: session.user.id, reviewedAt: new Date() },
+        data: {
+          status: 'APPROVED',
+          reviewedById: session.user.id,
+          reviewedAt: new Date(),
+          // Lets a later rollback remove exactly this photo and restore the old one.
+          appliedImageId: updatedImageId,
+          previousPrimaryImageId,
+        },
       })
     })
   } catch (error) {

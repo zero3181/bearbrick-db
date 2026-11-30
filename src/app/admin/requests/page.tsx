@@ -29,10 +29,27 @@ interface EditRequest {
   users: { name: string | null; email: string }
 }
 
+interface Person {
+  name: string | null
+  email: string
+}
+
 interface HistoryRequest extends EditRequest {
-  status: 'APPROVED' | 'REJECTED'
+  status: 'APPROVED' | 'REJECTED' | 'ROLLED_BACK'
   reviewedAt: string | null
-  reviewer: { name: string | null; email: string } | null
+  reviewer: Person | null
+  rolledBackAt: string | null
+  rolledBackBy: Person | null
+}
+
+const FIELD_LABELS: Record<string, string> = {
+  name: '이름',
+  seriesId: '시리즈',
+  categoryId: '카테고리',
+  description: '설명',
+  isSecret: '시크릿',
+  rarityPercentage: '확률',
+  image: '대표 이미지',
 }
 
 type View = 'pending' | 'history'
@@ -107,6 +124,67 @@ export default function AdminRequestsPage() {
       console.error('Failed to fetch request history:', error)
     } finally {
       setHistoryLoading(false)
+    }
+  }
+
+  const handleRollback = async (req: HistoryRequest) => {
+    const name = req.bearbricks?.name || req.oldData?.name || '베어브릭'
+    if (!confirm(`'${name}'에 승인된 수정을 롤백할까요?\n요청 전 값으로 되돌리고, 이 요청으로 추가된 이미지는 삭제됩니다.`)) return
+
+    const send = (force: boolean) =>
+      fetch(`/api/admin/edit-requests/${req.id}/rollback`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ force }),
+      })
+
+    setProcessingId(req.id)
+    try {
+      let res = await send(false)
+      if (res.status === 409) {
+        const data: { error: string; conflicts?: string[]; imageUnknown?: boolean } = await res.json()
+        if (data.error !== 'conflict') {
+          alert('롤백할 수 없습니다: 베어브릭이 삭제되었습니다')
+          return
+        }
+        const lines: string[] = []
+        if (data.conflicts?.length) {
+          lines.push(
+            `승인 이후 다시 바뀐 항목: ${data.conflicts.map((f) => FIELD_LABELS[f] || f).join(', ')}`,
+            '롤백하면 이 항목들의 최근 변경도 요청 전 값으로 덮어씁니다.'
+          )
+        }
+        if (data.imageUnknown) {
+          lines.push('이 요청으로 추가된 이미지를 찾을 수 없어 이미지는 그대로 둡니다.')
+        }
+        if (!confirm(`${lines.join('\n')}\n\n그래도 롤백할까요?`)) return
+        res = await send(true)
+      }
+      if (!res.ok) {
+        alert('롤백 실패')
+        return
+      }
+      const data: { rolledBackAt: string; rolledBackBy: Person } = await res.json()
+      setHistory((prev) =>
+        prev.map((r) =>
+          r.id === req.id
+            ? {
+                ...r,
+                status: 'ROLLED_BACK',
+                rolledBackAt: data.rolledBackAt,
+                rolledBackBy: data.rolledBackBy,
+                // The title shows the bearbrick's live name, which the rollback just restored.
+                bearbricks:
+                  r.bearbricks && r.oldData?.name ? { ...r.bearbricks, name: r.oldData.name } : r.bearbricks,
+              }
+            : r
+        )
+      )
+    } catch (error) {
+      console.error('Failed to roll back request:', error)
+      alert('롤백 실패')
+    } finally {
+      setProcessingId(null)
     }
   }
 
@@ -334,10 +412,20 @@ export default function AdminRequestsPage() {
                         처리자: {req.reviewer ? req.reviewer.name || req.reviewer.email : '(알 수 없음)'}
                         {req.reviewedAt && ` · ${new Date(req.reviewedAt).toLocaleString('ko-KR')}`}
                       </p>
+                      {req.status === 'ROLLED_BACK' && (
+                        <p className="text-sm text-amber-700">
+                          롤백: {req.rolledBackBy ? req.rolledBackBy.name || req.rolledBackBy.email : '(알 수 없음)'}
+                          {req.rolledBackAt && ` · ${new Date(req.rolledBackAt).toLocaleString('ko-KR')}`}
+                        </p>
+                      )}
                     </div>
                     {req.status === 'APPROVED' ? (
                       <span className="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-blue-50 text-blue-700">
                         승인됨
+                      </span>
+                    ) : req.status === 'ROLLED_BACK' ? (
+                      <span className="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-amber-50 text-amber-700">
+                        롤백됨
                       </span>
                     ) : (
                       <span className="shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-red-50 text-red-700">
@@ -347,6 +435,17 @@ export default function AdminRequestsPage() {
                   </div>
 
                   {renderDiff(req)}
+
+                  {/* New-item suggestions are undone by deleting the bearbrick itself. */}
+                  {req.status === 'APPROVED' && req.type !== 'NEW_ITEM' && req.bearbricks && (
+                    <button
+                      onClick={() => handleRollback(req)}
+                      disabled={processingId === req.id}
+                      className="px-4 py-2 text-sm rounded border border-amber-300 text-amber-800 hover:bg-amber-50 disabled:opacity-50"
+                    >
+                      {processingId === req.id ? '롤백 중…' : '롤백'}
+                    </button>
+                  )}
                 </div>
               ))}
               {historyCursor && (
