@@ -11,8 +11,9 @@ const include = {
 
 // GET                      -> pending requests, oldest first (review queue;
 //                             TopMenu also counts these for the badge)
-// GET ?view=history[&cursor=<id>] -> approved/rejected requests, most recently
-//                             reviewed first, paged, with the reviewer attached
+// GET ?view=history[&cursor=<id>] -> approved/rejected/rolled-back requests, most recently
+//                             reviewed first, paged, with reviewer (and whoever
+//                             rolled it back) attached
 export async function GET(request: NextRequest) {
   const session = await requireAdmin(request)
   if (!session) {
@@ -32,7 +33,7 @@ export async function GET(request: NextRequest) {
 
   const cursor = searchParams.get('cursor')
   const rows = await prisma.edit_requests.findMany({
-    where: { status: { in: ['APPROVED', 'REJECTED'] } },
+    where: { status: { in: ['APPROVED', 'REJECTED', 'ROLLED_BACK'] } },
     include,
     // Postgres puts NULLs first on DESC; any row reviewed before reviewedAt
     // was recorded belongs at the end, not the top.
@@ -44,8 +45,10 @@ export async function GET(request: NextRequest) {
   const hasMore = rows.length > HISTORY_PAGE_SIZE
   const page = hasMore ? rows.slice(0, HISTORY_PAGE_SIZE) : rows
 
-  // reviewedById has no Prisma relation, so resolve reviewer names in one query.
-  const reviewerIds = [...new Set(page.map((r) => r.reviewedById).filter((id): id is string => !!id))]
+  // reviewedById/rolledBackById have no Prisma relation, so resolve names in one query.
+  const reviewerIds = [
+    ...new Set(page.flatMap((r) => [r.reviewedById, r.rolledBackById]).filter((id): id is string => !!id)),
+  ]
   const reviewers = reviewerIds.length
     ? await prisma.user.findMany({
         where: { id: { in: reviewerIds } },
@@ -53,17 +56,17 @@ export async function GET(request: NextRequest) {
       })
     : []
   const reviewerById = new Map(reviewers.map((u) => [u.id, u]))
+  const person = (userId: string | null) => {
+    const u = userId ? reviewerById.get(userId) : undefined
+    return u ? { name: u.nickname || u.name, email: u.email } : null
+  }
 
   return NextResponse.json({
-    requests: page.map((r) => {
-      const reviewer = r.reviewedById ? reviewerById.get(r.reviewedById) : undefined
-      return {
-        ...r,
-        reviewer: reviewer
-          ? { name: reviewer.nickname || reviewer.name, email: reviewer.email }
-          : null,
-      }
-    }),
+    requests: page.map((r) => ({
+      ...r,
+      reviewer: person(r.reviewedById),
+      rolledBackBy: person(r.rolledBackById),
+    })),
     nextCursor: hasMore ? page[page.length - 1].id : null,
   })
 }
