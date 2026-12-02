@@ -199,5 +199,10 @@
   "footer": {
     "tagline": "GomBrick — BE@RBRICK DATABASE",
     "disclaimer": "BE@RBRICK and related trademarks © Medicom Toy Corporation. GomBrick is an unofficial, non-commercial fan project and is not affiliated with or endorsed by Medicom Toy."
+  },
+  "appBanner": {
+    "title": "GomBrick app",
+    "subtitle": "Manage your collection more easily in the app",
+    "close": "Close"
   }
 }
