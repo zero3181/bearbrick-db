@@ -7,6 +7,7 @@ import OfflineSupport from "@/components/OfflineSupport";
 import "./globals.css";
 import AuthProvider from "@/components/AuthProvider";
 import Footer from "@/components/Footer";
+import AppStoreBanner from "@/components/AppStoreBanner";
 
 const SITE_TITLE = "GomBrick";
 const SITE_DESCRIPTION = "Bearbrick database - a collection management platform";
@@ -60,6 +61,7 @@ export default async function RootLayout({
           <OfflineSupport />
           <AuthProvider>{children}</AuthProvider>
           <Footer />
+          <AppStoreBanner />
         </NextIntlClientProvider>
         <Analytics />
       </body>
