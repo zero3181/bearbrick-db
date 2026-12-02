@@ -199,10 +199,5 @@
   "footer": {
     "tagline": "GomBrick — BE@RBRICK 数据库",
     "disclaimer": "BE@RBRICK 及相关商标 © Medicom Toy Corporation 所有。GomBrick 是非官方、非营利的粉丝项目，与 Medicom Toy 无任何关联，亦未获得其认可。"
-  },
-  "appBanner": {
-    "title": "GomBrick 应用",
-    "subtitle": "在应用中更轻松地管理收藏",
-    "close": "关闭"
   }
 }

@@ -199,10 +199,5 @@
   "footer": {
     "tagline": "GomBrick — BE@RBRICKデータベース",
     "disclaimer": "BE@RBRICKおよび関連商標はMedicom Toy Corporationに帰属します。GomBrickは非公式・非営利のファンプロジェクトであり、Medicom Toyとの提携や公認を受けたものではありません。"
-  },
-  "appBanner": {
-    "title": "GomBrickアプリ",
-    "subtitle": "アプリでもっと手軽にコレクションを管理",
-    "close": "閉じる"
   }
 }
