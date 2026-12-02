@@ -199,10 +199,5 @@
   "footer": {
     "tagline": "GomBrick — BE@RBRICK 데이터베이스",
     "disclaimer": "BE@RBRICK 및 관련 상표는 Medicom Toy Corporation의 소유입니다. GomBrick은 비공식 비영리 팬 프로젝트이며 Medicom Toy와 제휴하거나 후원받지 않습니다."
-  },
-  "appBanner": {
-    "title": "곰브릭 앱",
-    "subtitle": "앱에서 더 편하게 컬렉션을 관리하세요",
-    "close": "닫기"
   }
 }
