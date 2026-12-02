@@ -2,11 +2,16 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
-import { useTranslations } from 'next-intl'
+import { useLocale, useTranslations } from 'next-intl'
 import { isNative } from '@/lib/native'
 
 const APP_STORE_URL = 'https://apps.apple.com/app/id6812282693'
 const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=kr.favorite.gom'
+
+// Official store badges (Apple marketing toolbox / Google Play badge page),
+// one per site locale. Google's PNGs are trimmed of their built-in padding so
+// both badges line up at the same height.
+const BADGE_LOCALES = ['ko', 'en', 'ja', 'zh'] as const
 
 const DISMISS_KEY = 'appBannerDismissedAt'
 const DISMISS_DAYS = 30
@@ -42,6 +47,8 @@ function recentlyDismissed() {
  */
 export default function AppStoreBanner() {
   const t = useTranslations('appBanner')
+  const locale = useLocale()
+  const badgeLocale = (BADGE_LOCALES as readonly string[]).includes(locale) ? locale : 'en'
   const pathname = usePathname()
   const [platform, setPlatform] = useState<Platform | null>(null)
   const [hidden, setHidden] = useState(true)
@@ -97,18 +104,14 @@ export default function AppStoreBanner() {
           <img src="/icons/app-icon-120.png" alt="" className="w-10 h-10 rounded-xl ring-1 ring-black/5 shrink-0" />
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-gray-900 truncate">{t('title')}</p>
-            <p className="text-xs leading-snug text-gray-500 line-clamp-2 break-keep">{t('subtitle')}</p>
+            <p className={`text-xs leading-snug text-gray-500 line-clamp-2 ${locale === 'ko' ? 'break-keep' : ''}`}>{t('subtitle')}</p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             {platform !== 'android' && (
-              <StoreButton href={APP_STORE_URL} label="App Store">
-                <path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701" />
-              </StoreButton>
+              <StoreBadge href={APP_STORE_URL} src={`/badges/app-store-${badgeLocale}.svg`} label="App Store" />
             )}
             {platform !== 'ios' && (
-              <StoreButton href={PLAY_STORE_URL} label="Google Play">
-                <path d="M22.018 13.298l-3.919 2.218-3.515-3.493 3.543-3.521 3.891 2.202a1.49 1.49 0 0 1 0 2.594zM1.337.924a1.486 1.486 0 0 0-.112.568v21.017c0 .217.045.419.124.6l11.155-11.087L1.337.924zm12.207 10.065l3.258-3.238L3.45.195a1.466 1.466 0 0 0-.946-.179l11.04 10.973zm0 2.067l-11 10.933c.298.036.612-.016.906-.183l13.324-7.54-3.23-3.21z" />
-              </StoreButton>
+              <StoreBadge href={PLAY_STORE_URL} src={`/badges/google-play-${badgeLocale}.png`} label="Google Play" />
             )}
             <button
               onClick={dismiss}
@@ -126,18 +129,12 @@ export default function AppStoreBanner() {
   )
 }
 
-function StoreButton({ href, label, children }: { href: string; label: string; children: React.ReactNode }) {
+function StoreBadge({ href, src, label }: { href: string; src: string; label: string }) {
   return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="flex items-center gap-1.5 h-9 px-3 rounded-lg bg-gray-900 text-white text-xs font-semibold whitespace-nowrap hover:bg-gray-700 transition-colors"
-    >
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-        {children}
-      </svg>
-      {label}
+    <a href={href} target="_blank" rel="noopener noreferrer" aria-label={label} className="shrink-0 hover:opacity-80 transition-opacity">
+      {/* Apple asks for its badge to be at least 40px tall on screen. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt={label} className="h-10 w-auto" />
     </a>
   )
 }
