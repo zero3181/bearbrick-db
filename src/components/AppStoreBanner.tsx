@@ -94,7 +94,7 @@ export default function AppStoreBanner() {
       >
         <div className="max-w-5xl mx-auto px-4 py-2.5 flex items-center gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/icons/icon-192.png" alt="" className="w-10 h-10 rounded-xl shrink-0" />
+          <img src="/icons/app-icon-120.png" alt="" className="w-10 h-10 rounded-xl ring-1 ring-black/5 shrink-0" />
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-gray-900 truncate">{t('title')}</p>
             <p className="text-xs leading-snug text-gray-500 line-clamp-2 break-keep">{t('subtitle')}</p>
