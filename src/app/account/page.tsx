@@ -8,6 +8,7 @@ import { useTranslations } from 'next-intl'
 import TopMenu from '@/components/TopMenu'
 import LanguageSwitcher from '@/components/LanguageSwitcher'
 import { signOutFromGoogle } from '@/lib/nativeAuth'
+import Skeleton from '@/components/Skeleton'
 
 export default function AccountPage() {
   const { data: session, status } = useSession()
@@ -86,25 +87,48 @@ export default function AccountPage() {
     }
   }
 
+  const header = (
+    <header className="border-b border-gray-100 pt-[env(safe-area-inset-top)]">
+      <div className="max-w-3xl mx-auto px-4 py-4 flex items-center gap-2">
+        <Link href="/" aria-label={tc('back')} className="p-1 -ml-1 text-gray-900 hover:text-gray-500 shrink-0">
+          <svg width="22" height="22" viewBox="0 0 20 20" fill="none">
+            <path d="M12.5 4.5L7 10l5.5 5.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </Link>
+        <h1 className="text-lg font-bold text-gray-900 truncate">{t('pageTitle')}</h1>
+        <div className="ml-auto shrink-0">
+          <TopMenu />
+        </div>
+      </div>
+    </header>
+  )
+
+  // While the session is still being checked (and for the moment before an
+  // unauthenticated visitor is sent home), show the page's shape instead of
+  // a blank screen.
   if (status !== 'authenticated' || !session) {
-    return null
+    return (
+      <div className="min-h-screen bg-white">
+        {header}
+        <main className="max-w-3xl mx-auto px-4 py-6 pb-24 space-y-6" aria-busy="true">
+          <div className="flex items-center gap-3">
+            <Skeleton className="w-14 h-14 rounded-full shrink-0" />
+            <div className="space-y-2 flex-1">
+              <Skeleton className="h-4 w-32 rounded" />
+              <Skeleton className="h-3.5 w-48 rounded" />
+            </div>
+          </div>
+          <Skeleton className="h-36 rounded-2xl" />
+          <Skeleton className="h-14 rounded-2xl" />
+          <Skeleton className="h-28 rounded-2xl" />
+        </main>
+      </div>
+    )
   }
 
   return (
     <div className="min-h-screen bg-white">
-      <header className="border-b border-gray-100 pt-[env(safe-area-inset-top)]">
-        <div className="max-w-3xl mx-auto px-4 py-4 flex items-center gap-2">
-          <Link href="/" aria-label={tc('back')} className="p-1 -ml-1 text-gray-900 hover:text-gray-500 shrink-0">
-            <svg width="22" height="22" viewBox="0 0 20 20" fill="none">
-              <path d="M12.5 4.5L7 10l5.5 5.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </Link>
-          <h1 className="text-lg font-bold text-gray-900 truncate">{t('pageTitle')}</h1>
-          <div className="ml-auto shrink-0">
-            <TopMenu />
-          </div>
-        </div>
-      </header>
+      {header}
 
       <main className="max-w-3xl mx-auto px-4 py-6 pb-24 space-y-6">
         <div className="flex items-center gap-3">

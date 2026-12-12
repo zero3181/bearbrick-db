@@ -9,6 +9,20 @@ import AuthProvider from "@/components/AuthProvider";
 import Footer from "@/components/Footer";
 
 const SITE_TITLE = "GomBrick";
+
+// Third-party font stylesheets. All of them use font-display: swap, so text
+// renders straight away in the fallback font and switches when the web font
+// arrives. They are attached by a tiny inline script instead of <link> tags or
+// a CSS @import, because both of those block the first paint until every one
+// has downloaded - on a slow connection the Google CJK stylesheet alone kept
+// the screen blank for seconds, before any skeleton could show.
+const FONT_STYLESHEETS = [
+  "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css",
+  "https://fonts.cdnfonts.com/css/conthrax",
+  // CJK fallback for Chinese/Japanese glyphs Pretendard doesn't cover
+  "https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap",
+];
+const LOAD_FONTS_SCRIPT = `${JSON.stringify(FONT_STYLESHEETS)}.forEach(function(h){var l=document.createElement("link");l.rel="stylesheet";l.href=h;document.head.appendChild(l)})`;
 const SITE_DESCRIPTION = "Bearbrick database - a collection management platform";
 
 export const metadata: Metadata = {
@@ -55,6 +69,12 @@ export default async function RootLayout({
 
   return (
     <html lang={locale}>
+      <head>
+        <link rel="preconnect" href="https://cdn.jsdelivr.net" crossOrigin="" />
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        <script dangerouslySetInnerHTML={{ __html: LOAD_FONTS_SCRIPT }} />
+      </head>
       <body className="antialiased bg-white text-gray-900">
         <NextIntlClientProvider>
           <OfflineSupport />

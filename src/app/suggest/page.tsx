@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl'
 import Link from 'next/link'
 import { uploadImage } from '@/lib/uploadImage'
 import TopMenu from '@/components/TopMenu'
+import Skeleton from '@/components/Skeleton'
 import { compressImage } from '@/lib/compressImage'
 import PhotoInput from '@/components/PhotoInput'
 import { signInWithGoogle } from '@/lib/nativeAuth'
@@ -115,7 +116,18 @@ export default function SuggestBearbrickPage() {
         <h1 className="text-2xl font-bold mb-1">{t('title')}</h1>
         <p className="text-sm text-gray-500 mb-8">{t('subtitle')}</p>
 
-        {status === 'loading' ? null : !session ? (
+        {status === 'loading' ? (
+          <div className="space-y-4" aria-busy="true">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="space-y-1.5">
+                <Skeleton className="h-4 w-20 rounded" />
+                <Skeleton className="h-10 rounded" />
+              </div>
+            ))}
+            <Skeleton className="h-24 rounded" />
+            <Skeleton className="h-10 rounded" />
+          </div>
+        ) : !session ? (
           <button
             onClick={() => signInWithGoogle()}
             className="w-full px-4 py-2 bg-gray-200 text-gray-700 rounded hover:bg-gray-300"
