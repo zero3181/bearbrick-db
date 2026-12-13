@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useSession, signIn } from 'next-auth/react'
 import { useTranslations, useLocale } from 'next-intl'
@@ -11,9 +11,12 @@ import { isSuperSecretRarity } from '@/lib/rarity'
 import SpecialList from '@/components/specials/SpecialList'
 import AddSpecialSheet from '@/components/specials/AddSpecialSheet'
 import { CheckIcon, PlusIcon } from '@/components/specials/icons'
+import OwnedList, { type OwnedItem, type Pinned } from '@/components/collection/OwnedList'
+import SpecialStats from '@/components/collection/SpecialStats'
+import { ItemsSkeleton, VIEW_STORAGE_KEY, type ViewMode } from '@/components/collection/CollectionView'
 
 type Tab = 'owned' | 'stats' | 'special'
-const TABS: Tab[] = ['owned', 'stats', 'special']
+const TABS: Tab[] = ['owned', 'special', 'stats']
 const TAB_STORAGE_KEY = 'myCollectionTab'
 
 interface SeriesStat {
@@ -45,19 +48,6 @@ interface ActivityItem {
     image: string | null
   }
 }
-
-interface OwnedItem {
-  id: string
-  name: string
-  isSecret: boolean
-  rarityPercentage: number | null
-  seriesName: string | null
-  seriesNumber: number | null
-  categoryName: string | null
-  image: string | null
-}
-
-type OwnedSortKey = 'name' | 'series' | 'category' | 'secret'
 
 interface StatsResponse {
   overall: { owned: number; total: number }
@@ -155,24 +145,6 @@ function SeriesBadge({
   )
 }
 
-function OwnedListSkeleton() {
-  return (
-    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-      <div className="divide-y divide-gray-100">
-        {Array.from({ length: 8 }).map((_, i) => (
-          <div key={i} className="flex items-center gap-3 px-3 py-2.5">
-            <Skeleton className="w-11 h-11 rounded-lg shrink-0" />
-            <Skeleton className="h-3.5 rounded flex-1 max-w-[140px]" />
-            <Skeleton className="h-3.5 rounded w-16 hidden sm:block" />
-            <Skeleton className="h-3.5 rounded w-20 hidden sm:block" />
-            <Skeleton className="h-3.5 rounded w-10" />
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
-
 function StatsSkeleton() {
   return (
     <div className="max-w-3xl space-y-6">
@@ -181,32 +153,6 @@ function StatsSkeleton() {
       <Skeleton className="h-40 rounded-2xl" />
       <Skeleton className="h-48 rounded-2xl" />
     </div>
-  )
-}
-
-function SortableHeader({
-  label,
-  active,
-  dir,
-  onClick,
-}: {
-  label: string
-  active: boolean
-  dir: 'asc' | 'desc'
-  onClick: () => void
-}) {
-  return (
-    <th
-      onClick={onClick}
-      className="px-3 py-2.5 text-left text-xs font-medium text-gray-500 uppercase cursor-pointer select-none whitespace-nowrap hover:text-gray-900"
-    >
-      <span className="inline-flex items-center gap-1">
-        {label}
-        <svg width="9" height="9" viewBox="0 0 10 10" className={active ? 'opacity-100' : 'opacity-0'}>
-          {dir === 'asc' ? <path d="M5 2l3.5 5h-7z" fill="currentColor" /> : <path d="M5 8L1.5 3h7z" fill="currentColor" />}
-        </svg>
-      </span>
-    </th>
   )
 }
 
@@ -235,6 +181,9 @@ export default function MyCollectionPage() {
     } catch {}
     const initial = [fromUrl, saved].find((v): v is Tab => !!v && TABS.includes(v))
     if (initial) setTabState(initial)
+    try {
+      if (localStorage.getItem(VIEW_STORAGE_KEY) === 'list') setViewState('list')
+    } catch {}
 
     const url = new URL(window.location.href)
     const savedParam = url.searchParams.get('saved')
@@ -262,8 +211,20 @@ export default function MyCollectionPage() {
     window.history.replaceState(window.history.state, '', url)
   }
   const [breakdownMode, setBreakdownMode] = useState<'series' | 'category'>('series')
-  const [sortKey, setSortKey] = useState<OwnedSortKey>('series')
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
+  // Grid or list, shared by both lists and remembered.
+  const [view, setViewState] = useState<ViewMode>('grid')
+  const setView = useCallback((next: ViewMode) => {
+    setViewState(next)
+    try {
+      localStorage.setItem(VIEW_STORAGE_KEY, next)
+    } catch {}
+  }, [])
+  const [pinned, setPinned] = useState<Pinned | null>(null)
+  const openPinned = (next: Pinned) => {
+    setPinned(next)
+    setTab('owned')
+    window.scrollTo({ top: 0 })
+  }
 
   useEffect(() => {
     if (sessionStatus !== 'authenticated') {
@@ -293,29 +254,6 @@ export default function MyCollectionPage() {
   const secretPercent =
     stats && stats.secrets.total > 0 ? Math.round((stats.secrets.owned / stats.secrets.total) * 100) : 0
 
-  const sortedOwnedItems = useMemo(() => {
-    if (!stats) return []
-    const items = [...stats.ownedItems]
-    items.sort((a, b) => {
-      let cmp = 0
-      if (sortKey === 'name') cmp = a.name.localeCompare(b.name)
-      else if (sortKey === 'series') cmp = (a.seriesNumber ?? -1) - (b.seriesNumber ?? -1)
-      else if (sortKey === 'category') cmp = (a.categoryName ?? '').localeCompare(b.categoryName ?? '')
-      else if (sortKey === 'secret') cmp = Number(a.isSecret) - Number(b.isSecret)
-      return sortDir === 'asc' ? cmp : -cmp
-    })
-    return items
-  }, [stats, sortKey, sortDir])
-
-  const toggleSort = (key: OwnedSortKey) => {
-    if (sortKey === key) {
-      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
-    } else {
-      setSortKey(key)
-      setSortDir('asc')
-    }
-  }
-
   return (
     <div className="min-h-screen bg-white">
       <header className="sticky top-0 z-30 bg-white/95 pt-[env(safe-area-inset-top)] backdrop-blur">
@@ -344,12 +282,13 @@ export default function MyCollectionPage() {
       <main className="max-w-5xl mx-auto px-4 pt-0.5 pb-24">
         <div className="mb-3.5 flex items-baseline gap-2">
           <h1 className="text-[32px] font-bold tracking-tight text-gray-900">{t('pageTitle')}</h1>
-          {tab === 'special' && specialCount != null && specialCount > 0 && (
-            <span className="text-[15px] text-[#6e6e73] tabular-nums">{specialCount}</span>
-          )}
+          {(() => {
+            const n = tab === 'special' ? specialCount : tab === 'owned' ? (stats?.ownedItems.length ?? null) : null
+            return n != null && n > 0 ? <span className="text-[15px] text-[#6e6e73] tabular-nums">{n}</span> : null
+          })()}
         </div>
         {sessionStatus === 'loading' ? (
-          <OwnedListSkeleton />
+          <ItemsSkeleton view={view} />
         ) : sessionStatus === 'unauthenticated' ? (
           <div className="rounded-2xl bg-gray-50 p-8 text-center">
             <p className="text-lg font-semibold text-gray-900 mb-1">{t('signedOutTitle')}</p>
@@ -380,78 +319,17 @@ export default function MyCollectionPage() {
             </div>
 
             {tab === 'special' ? (
-              <SpecialList onAdd={() => setAddOpen(true)} onCount={onSpecialCount} />
+              <SpecialList onAdd={() => setAddOpen(true)} onCount={onSpecialCount} view={view} onView={setView} />
             ) : statsLoading || !stats ? (
-              tab === 'owned' ? <OwnedListSkeleton /> : <StatsSkeleton />
+              tab === 'owned' ? <ItemsSkeleton view={view} /> : <StatsSkeleton />
             ) : tab === 'owned' ? (
-              stats.ownedItems.length === 0 ? (
-                <p className="text-sm text-gray-400 text-center py-16">{t('ownedListEmpty')}</p>
-              ) : (
-                <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead className="bg-gray-50">
-                      <tr>
-                        <th className="w-14 px-3 py-2.5" />
-                        <SortableHeader
-                          label={t('colName')}
-                          active={sortKey === 'name'}
-                          dir={sortDir}
-                          onClick={() => toggleSort('name')}
-                        />
-                        <SortableHeader
-                          label={t('colSeries')}
-                          active={sortKey === 'series'}
-                          dir={sortDir}
-                          onClick={() => toggleSort('series')}
-                        />
-                        <SortableHeader
-                          label={t('colCategory')}
-                          active={sortKey === 'category'}
-                          dir={sortDir}
-                          onClick={() => toggleSort('category')}
-                        />
-                        <SortableHeader
-                          label={t('colSecret')}
-                          active={sortKey === 'secret'}
-                          dir={sortDir}
-                          onClick={() => toggleSort('secret')}
-                        />
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100">
-                      {sortedOwnedItems.map((item) => (
-                        <tr key={item.id} className="hover:bg-gray-50">
-                          <td className="px-3 py-2">
-                            <Link href={`/bearbricks/${item.id}`} className="block w-11 h-11 rounded-lg overflow-hidden bg-gray-50">
-                              <BearbrickThumb src={item.image} alt={item.name} />
-                            </Link>
-                          </td>
-                          <td className="px-3 py-2">
-                            <Link href={`/bearbricks/${item.id}`} className="font-medium text-gray-900 hover:underline">
-                              {item.name}
-                            </Link>
-                          </td>
-                          <td className="px-3 py-2 text-gray-500 whitespace-nowrap">{item.seriesName ?? '-'}</td>
-                          <td className="px-3 py-2 text-gray-500 whitespace-nowrap">{item.categoryName ?? '-'}</td>
-                          <td className="px-3 py-2">
-                            {item.isSecret ? (
-                              <span
-                                className={`px-1.5 py-0.5 text-[10px] font-semibold rounded-full ${
-                                  isSuperSecretRarity(item.rarityPercentage) ? 'bg-yellow-400 text-gray-900' : 'bg-blue-600 text-white'
-                                }`}
-                              >
-                                {tc('secret')}
-                              </span>
-                            ) : (
-                              <span className="text-gray-300">-</span>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )
+              <OwnedList
+                items={stats.ownedItems}
+                view={view}
+                onView={setView}
+                pinned={pinned}
+                onClearPinned={() => setPinned(null)}
+              />
             ) : (
               <div className="max-w-3xl space-y-6">
                 {/* Overall collection rate */}
@@ -465,6 +343,8 @@ export default function MyCollectionPage() {
                   </div>
                   <ProgressBar percent={overallPercent} />
                 </section>
+
+                <SpecialStats onOpen={() => setTab('special')} />
 
                 {/* Breakdown - by series (badge grid) or by category (bar list) */}
                 <section className="rounded-2xl border border-gray-100 p-5">
@@ -501,9 +381,10 @@ export default function MyCollectionPage() {
                           const percent = s.total > 0 ? Math.round((s.owned / s.total) * 100) : 0
                           const complete = s.total > 0 && s.owned === s.total
                           return (
-                            <Link
+                            <button
                               key={s.id}
-                              href={`/?my=1&series=${encodeURIComponent(s.name)}`}
+                              type="button"
+                              onClick={() => openPinned({ kind: 'series', name: s.name })}
                               className="hover:opacity-70 transition-opacity"
                             >
                               <SeriesBadge
@@ -515,7 +396,7 @@ export default function MyCollectionPage() {
                                 complete={complete}
                                 color={s.color ?? seriesColor(s.number)}
                               />
-                            </Link>
+                            </button>
                           )
                         })}
                       </div>
@@ -528,9 +409,10 @@ export default function MyCollectionPage() {
                         const percent = c.total > 0 ? Math.round((c.owned / c.total) * 100) : 0
                         return (
                           <li key={c.id}>
-                            <Link
-                              href={`/?my=1&series=all&category=${encodeURIComponent(c.name)}`}
-                              className="block hover:opacity-70 transition-opacity"
+                            <button
+                              type="button"
+                              onClick={() => openPinned({ kind: 'category', name: c.name })}
+                              className="block w-full text-left hover:opacity-70 transition-opacity"
                             >
                               <div className="flex items-center justify-between mb-1.5 gap-2">
                                 <span className="text-sm font-medium text-gray-900 truncate">{c.name}</span>
@@ -539,7 +421,7 @@ export default function MyCollectionPage() {
                                 </span>
                               </div>
                               <ProgressBar percent={percent} />
-                            </Link>
+                            </button>
                           </li>
                         )
                       })}

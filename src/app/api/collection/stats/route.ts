@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
     }),
     prisma.collectionItem.findMany({
       where: { userId },
-      select: { bearbrickId: true },
+      select: { bearbrickId: true, createdAt: true },
     }),
     prisma.collectionItem.findMany({
       where: { userId },
@@ -59,6 +59,7 @@ export async function GET(request: NextRequest) {
   ])
 
   const ownedIds = new Set(ownedRows.map((i) => i.bearbrickId))
+  const addedAt = new Map(ownedRows.map((i) => [i.bearbrickId, i.createdAt.toISOString()]))
 
   const overall = {
     owned: bearbricks.filter((b) => ownedIds.has(b.id)).length,
@@ -155,6 +156,7 @@ export async function GET(request: NextRequest) {
       seriesNumber: b.series?.number ?? null,
       categoryName: b.categories?.name ?? null,
       image: b.images.find((img) => img.isPrimary)?.url ?? b.images[0]?.url ?? null,
+      addedAt: addedAt.get(b.id) ?? null,
     }
   })
 

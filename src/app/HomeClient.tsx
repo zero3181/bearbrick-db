@@ -60,6 +60,14 @@ type InitialData = {
   seriesName: string
 }
 
+function BookmarkIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden>
+      <path d="M5 3h10a1 1 0 0 1 1 1v13l-6-3.5L4 17V4a1 1 0 0 1 1-1z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
 export default function HomeClient({ initial }: { initial: InitialData }) {
   return (
     <Suspense fallback={null}>
@@ -82,7 +90,6 @@ function HomePageInner({ initial }: { initial: InitialData }) {
   const [collectionIds, setCollectionIds] = useState<Set<string>>(new Set())
   const pendingToggleIdsRef = useRef<Set<string>>(new Set())
   const [collectionLoaded, setCollectionLoaded] = useState(false)
-  const [myCollectionOnly, setMyCollectionOnly] = useState(false)
   const [loading, setLoading] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -104,7 +111,6 @@ function HomePageInner({ initial }: { initial: InitialData }) {
     // URL - they take priority over whatever was last saved locally.
     const seriesParam = searchParams.get('series')
     const categoryParam = searchParams.get('category')
-    const myParam = searchParams.get('my')
 
     // The server already rendered the default series along with the series
     // and category lists, so this only has to decide whether to move off it.
@@ -123,7 +129,6 @@ function HomePageInner({ initial }: { initial: InitialData }) {
       if (savedCategory) setSelectedCategory(savedCategory)
     }
 
-    if (myParam === '1') setMyCollectionOnly(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -153,7 +158,6 @@ function HomePageInner({ initial }: { initial: InitialData }) {
       fetchCollection()
     } else if (sessionStatus === 'unauthenticated') {
       setCollectionIds(new Set())
-      setMyCollectionOnly(false)
       setCollectionLoaded(true)
     }
   }, [sessionStatus])
@@ -416,20 +420,6 @@ function HomePageInner({ initial }: { initial: InitialData }) {
     }
   }
 
-  // A Basic-group card on screen is one collapsed representative (always the
-  // "B" letter, or the secret set's representative record) - checking
-  // collectionIds against just that one id misses ownership of every other
-  // letter in the set. Check the whole group instead, the same way the
-  // on-card owned-count badge already does.
-  const isBearbrickOwned = (b: Bearbrick) => {
-    if (b.category?.name === 'Basic') {
-      const groupKey = `${b.series?.id ?? 'none'}:${b.isSecret}`
-      const ids = basicIdsByGroupKey.get(groupKey) ?? []
-      return ids.some((id) => collectionIds.has(id))
-    }
-    return collectionIds.has(b.id)
-  }
-
   const filteredBearbricks = sortedBearbricks
     .filter((b) => {
       if (selectedCategory === 'all') return true
@@ -439,7 +429,6 @@ function HomePageInner({ initial }: { initial: InitialData }) {
       if (selectedCategory === 'Secret') return b.isSecret
       return b.category?.name === selectedCategory
     })
-    .filter((b) => !myCollectionOnly || isBearbrickOwned(b))
 
   // Hand the on-screen order to the detail pages so they can page through
   // it. Keyed off the joined ids because filteredBearbricks is rebuilt on
@@ -463,23 +452,24 @@ function HomePageInner({ initial }: { initial: InitialData }) {
             />
 
             <div className="ml-auto flex items-center gap-0 shrink-0">
-              <button
-                onClick={() => {
-                  if (!session) {
-                    signInWithGoogle()
-                    return
-                  }
-                  setMyCollectionOnly((v) => !v)
-                }}
-                aria-label={t('myCollection')}
-                className={`p-2.5 rounded-full transition-colors ${
-                  myCollectionOnly ? 'bg-blue-50 text-blue-600' : 'text-gray-500 hover:bg-gray-100'
-                }`}
-              >
-                <svg width="20" height="20" viewBox="0 0 20 20" fill={myCollectionOnly ? 'currentColor' : 'none'}>
-                  <path d="M5 3h10a1 1 0 0 1 1 1v13l-6-3.5L4 17V4a1 1 0 0 1 1-1z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-                </svg>
-              </button>
+{/* My Collection's front door: the same bookmark as on every card. */}
+              {session ? (
+                <Link
+                  href="/my-collection"
+                  aria-label={t('myCollection')}
+                  className="p-2.5 rounded-full text-gray-500 hover:bg-gray-100 active:bg-gray-200 transition-colors"
+                >
+                  <BookmarkIcon />
+                </Link>
+              ) : (
+                <button
+                  onClick={() => signInWithGoogle()}
+                  aria-label={t('myCollection')}
+                  className="p-2.5 rounded-full text-gray-500 hover:bg-gray-100 active:bg-gray-200 transition-colors"
+                >
+                  <BookmarkIcon />
+                </button>
+              )}
               <div className="relative" ref={searchMenuRef}>
                 <button
                   onClick={() => (searchOpen ? setSearchOpen(false) : openSearch())}
