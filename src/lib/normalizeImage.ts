@@ -1,5 +1,4 @@
 import { DeleteObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3'
-import sharp from 'sharp'
 import { prisma } from '@/lib/prisma'
 import { r2, R2_BUCKET, r2PublicUrl } from '@/lib/r2'
 
@@ -12,6 +11,10 @@ const BG = { r: 249, g: 250, b: 251 } // matches Tailwind bg-gray-50
 // fixed frame at a fixed margin, so photos shot at very different zoom
 // levels end up showing the figure at roughly the same size on screen.
 async function trimAndCenter(buf: Buffer): Promise<Buffer> {
+  // Loaded on first use, not at import: routes that only import a helper
+  // from this file (deleting a photo, checking a URL) shouldn't fail to load
+  // if the native image library ever can't be loaded on the server.
+  const { default: sharp } = await import('sharp')
   // Some uploads are transparent PNGs saved under a .jpg name. JPEG has no
   // alpha channel, so without flattening first, sharp silently composites
   // any transparent pixels onto black when it encodes the final JPEG -
