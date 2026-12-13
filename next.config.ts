@@ -4,7 +4,11 @@ import createNextIntlPlugin from "next-intl/plugin";
 const withNextIntl = createNextIntlPlugin();
 
 const nextConfig: NextConfig = {
-  // Remove experimental settings for better Vercel compatibility
+  // sharp loads its native binary (@img/sharp-<platform>) dynamically, so file
+  // tracing misses it. Ship it explicitly with the API functions that resize images.
+  outputFileTracingIncludes: {
+    '/api/**/*': ['./node_modules/@img/sharp-*/**/*'],
+  },
 };
 
 export default withNextIntl(nextConfig);
