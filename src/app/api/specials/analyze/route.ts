@@ -7,7 +7,8 @@ import { findRegularMatches } from '@/lib/specialsServer'
 
 export const maxDuration = 60
 
-const MODEL = 'claude-opus-5-5'
+// Fast, low-cost model: one photo costs a fraction of a cent.
+const MODEL = 'claude-haiku-5-5'
 const MAX_BYTES = 3 * 1024 * 1024
 const MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const
 
@@ -79,13 +80,9 @@ export async function POST(request: NextRequest) {
   let result: Result | null = null
   try {
     const client = new Anthropic()
-    const response = await client.beta.messages.create({
+    const response = await client.messages.create({
       model: MODEL,
       max_tokens: 4000,
-      // On a safety-classifier decline, retry on the API's default fallback
-      // model inside the same call instead of failing.
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
       output_config: { effort: 'low', format: { type: 'json_schema', schema: RESULT_SCHEMA } },
       messages: [
         {
