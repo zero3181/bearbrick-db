@@ -8,6 +8,11 @@ import TopMenu from '@/components/TopMenu'
 import BearbrickThumb from '@/components/BearbrickThumb'
 import Skeleton from '@/components/Skeleton'
 import { isSuperSecretRarity } from '@/lib/rarity'
+import SpecialList from '@/components/specials/SpecialList'
+
+type Tab = 'owned' | 'stats' | 'special'
+const TABS: Tab[] = ['owned', 'stats', 'special']
+const TAB_STORAGE_KEY = 'myCollectionTab'
 
 interface SeriesStat {
   id: string
@@ -210,7 +215,30 @@ export default function MyCollectionPage() {
   const { status: sessionStatus } = useSession()
   const [stats, setStats] = useState<StatsResponse | null>(null)
   const [statsLoading, setStatsLoading] = useState(true)
-  const [tab, setTab] = useState<'owned' | 'stats'>('owned')
+  const [tab, setTabState] = useState<Tab>('owned')
+
+  // The chosen tab lives in the URL (?tab=special) so back navigation and
+  // shared links land on it, and is remembered for the next plain visit.
+  useEffect(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get('tab') as Tab | null
+    let saved: Tab | null = null
+    try {
+      saved = localStorage.getItem(TAB_STORAGE_KEY) as Tab | null
+    } catch {}
+    const initial = [fromUrl, saved].find((v): v is Tab => !!v && TABS.includes(v))
+    if (initial) setTabState(initial)
+  }, [])
+
+  const setTab = (next: Tab) => {
+    setTabState(next)
+    try {
+      localStorage.setItem(TAB_STORAGE_KEY, next)
+    } catch {}
+    const url = new URL(window.location.href)
+    if (next === 'owned') url.searchParams.delete('tab')
+    else url.searchParams.set('tab', next)
+    window.history.replaceState(window.history.state, '', url)
+  }
   const [breakdownMode, setBreakdownMode] = useState<'series' | 'category'>('series')
   const [sortKey, setSortKey] = useState<OwnedSortKey>('series')
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
@@ -298,26 +326,23 @@ export default function MyCollectionPage() {
           </div>
         ) : (
           <>
-            <div className="flex gap-1 mb-6 border-b border-gray-100">
-              <button
-                onClick={() => setTab('owned')}
-                className={`px-3 py-2 text-sm font-semibold border-b-2 transition-colors ${
-                  tab === 'owned' ? 'text-gray-900 border-gray-900' : 'text-gray-500 border-transparent hover:text-gray-900'
-                }`}
-              >
-                {t('tabOwnedList')}
-              </button>
-              <button
-                onClick={() => setTab('stats')}
-                className={`px-3 py-2 text-sm font-semibold border-b-2 transition-colors ${
-                  tab === 'stats' ? 'text-gray-900 border-gray-900' : 'text-gray-500 border-transparent hover:text-gray-900'
-                }`}
-              >
-                {t('tabStats')}
-              </button>
+            <div className="flex gap-1 mb-6 border-b border-gray-100 overflow-x-auto">
+              {TABS.map((key) => (
+                <button
+                  key={key}
+                  onClick={() => setTab(key)}
+                  className={`shrink-0 px-3 py-2 text-sm font-semibold border-b-2 transition-colors ${
+                    tab === key ? 'text-gray-900 border-gray-900' : 'text-gray-500 border-transparent hover:text-gray-900'
+                  }`}
+                >
+                  {t(key === 'owned' ? 'tabOwnedList' : key === 'stats' ? 'tabStats' : 'tabSpecial')}
+                </button>
+              ))}
             </div>
 
-            {statsLoading || !stats ? (
+            {tab === 'special' ? (
+              <SpecialList />
+            ) : statsLoading || !stats ? (
               tab === 'owned' ? <OwnedListSkeleton /> : <StatsSkeleton />
             ) : tab === 'owned' ? (
               stats.ownedItems.length === 0 ? (

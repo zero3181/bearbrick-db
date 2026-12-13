@@ -80,3 +80,48 @@ export async function normalizeImageInBackground(imageId: string, sourceUrl: str
     console.error(`Failed to normalize image ${imageId}:`, error)
   }
 }
+
+// Only URLs in our own bucket are ours to delete - an item could still be
+// pointing at something else (a default image, an older host).
+export function r2KeyFromUrl(url: string | null | undefined): string | null {
+  const base = process.env.R2_PUBLIC_URL
+  if (!url || !base || !url.startsWith(`${base}/`)) return null
+  return url.slice(base.length + 1)
+}
+
+export async function deleteR2Url(url: string | null | undefined) {
+  const key = r2KeyFromUrl(url)
+  if (!key) return
+  try {
+    await r2.send(new DeleteObjectCommand({ Bucket: R2_BUCKET, Key: key }))
+  } catch (error) {
+    console.error(`Failed to delete R2 object ${key}:`, error)
+  }
+}
+
+// For image bytes the server already holds (e.g. downloaded from a pasted
+// link): normalizes and stores them in one go, returning the public URL.
+export async function storeNormalizedSpecialImage(buf: Buffer, itemId: string): Promise<string> {
+  const normalized = await normalize(buf)
+  const key = `special-${itemId}-${Date.now()}.jpg`
+  await r2.send(new PutObjectCommand({ Bucket: R2_BUCKET, Key: key, Body: normalized, ContentType: 'image/jpeg' }))
+  return r2PublicUrl(key)
+}
+
+// Same idea as normalizeImageInBackground, for a non-regular item's single
+// photo. The swap only happens if the item still points at the photo we
+// started from - the owner may have replaced it in the meantime.
+export async function normalizeSpecialImageInBackground(itemId: string, sourceUrl: string) {
+  try {
+    const res = await fetch(sourceUrl)
+    if (!res.ok) throw new Error(`fetch ${res.status}`)
+    const newUrl = await storeNormalizedSpecialImage(Buffer.from(await res.arrayBuffer()), itemId)
+    const { count } = await prisma.specialItem.updateMany({
+      where: { id: itemId, imageUrl: sourceUrl },
+      data: { imageUrl: newUrl },
+    })
+    await deleteR2Url(count > 0 ? sourceUrl : newUrl)
+  } catch (error) {
+    console.error(`Failed to normalize special item image ${itemId}:`, error)
+  }
+}
