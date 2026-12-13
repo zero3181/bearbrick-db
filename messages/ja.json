@@ -217,8 +217,6 @@
     "hidden": "非表示",
     "hiddenNotice": "管理者が公開カタログから非表示にしたアイテムです。",
     "imageFailed": "リンクの画像を保存できませんでした。写真は後から追加できます。",
-    "inMine": "コレクションにあります",
-    "inRegular": "シリーズにあります",
     "loadFailed": "一覧を読み込めませんでした。",
     "manual": "手動で入力",
     "memo": "メモ",
@@ -274,6 +272,9 @@
     "photoChange": "写真を変更",
     "qtyDec": "数量を減らす",
     "qtyInc": "数量を増やす",
-    "photoOriginal": "元の写真に戻す"
+    "photoOriginal": "元の写真に戻す",
+    "dupMine": "登録済み",
+    "view": "見る",
+    "inRegular100": "通常シリーズ(100%)にあります"
   }
 }

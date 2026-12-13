@@ -156,7 +156,8 @@ export default function SpecialForm({
   const quantity = Math.max(1, Number(values.quantity) || 1)
   const photoSrc = values.photo?.kind === 'file' ? values.photo.preview : values.photo?.kind === 'url' ? values.photo.url : null
   const mineMatches = matches?.mine.filter((m) => m.id !== selfId) ?? []
-  const regularMatches = matches?.regular ?? []
+  // Regular series figures are 100% only: a 400%/1000% item can't be one of them.
+  const regularMatches = values.sizes.length === 0 || values.sizes.includes('S100') ? (matches?.regular ?? []) : []
   const ai = (f: AiField) => aiFields.has(f) && <SparkleIcon label={t('aiAutofill')} />
 
   return (
@@ -244,13 +245,14 @@ export default function SpecialForm({
                 onClick={() => onOpenMatch?.(m.id)}
                 className="flex w-full items-center gap-2 rounded-xl bg-amber-50 px-4 py-2.5 text-left text-sm"
               >
-                <span className="shrink-0 font-semibold text-amber-900">{t('inMine')}</span>
-                <span className="truncate text-amber-800">{m.name}</span>
+                <span className="shrink-0 font-semibold text-amber-900">{t('dupMine')}</span>
+                <span className="min-w-0 flex-1 truncate text-amber-800">{m.name}</span>
+                <span className="shrink-0 text-xs font-semibold text-amber-900">{t('view')} ›</span>
               </button>
             ))}
             {regularMatches.map((r) => (
               <div key={r.id} className="flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm">
-                <span className="shrink-0 font-semibold text-gray-900">{t('inRegular')}</span>
+                <span className="shrink-0 font-semibold text-gray-900">{t('inRegular100')}</span>
                 <span className="min-w-0 flex-1 truncate text-[#6e6e73]">
                   {r.name}
                   {r.seriesName ? ` · ${r.seriesName}` : ''}

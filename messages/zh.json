@@ -217,8 +217,6 @@
     "hidden": "已隐藏",
     "hiddenNotice": "管理员已将此商品从公开目录中隐藏。",
     "imageFailed": "无法保存链接中的图片。可以稍后再添加照片。",
-    "inMine": "已在你的收藏中",
-    "inRegular": "在常规系列中",
     "loadFailed": "无法加载列表。",
     "manual": "手动填写",
     "memo": "备注",
@@ -274,6 +272,9 @@
     "photoChange": "更换照片",
     "qtyDec": "减少数量",
     "qtyInc": "增加数量",
-    "photoOriginal": "恢复原图"
+    "photoOriginal": "恢复原图",
+    "dupMine": "已登记",
+    "view": "查看",
+    "inRegular100": "常规系列(100%)中有"
   }
 }
