@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useSession, signIn } from 'next-auth/react'
 import { useTranslations, useLocale } from 'next-intl'
@@ -9,6 +9,8 @@ import BearbrickThumb from '@/components/BearbrickThumb'
 import Skeleton from '@/components/Skeleton'
 import { isSuperSecretRarity } from '@/lib/rarity'
 import SpecialList from '@/components/specials/SpecialList'
+import AddSpecialSheet from '@/components/specials/AddSpecialSheet'
+import { CheckIcon, PlusIcon } from '@/components/specials/icons'
 
 type Tab = 'owned' | 'stats' | 'special'
 const TABS: Tab[] = ['owned', 'stats', 'special']
@@ -216,6 +218,12 @@ export default function MyCollectionPage() {
   const [stats, setStats] = useState<StatsResponse | null>(null)
   const [statsLoading, setStatsLoading] = useState(true)
   const [tab, setTabState] = useState<Tab>('owned')
+  const ts = useTranslations('specials')
+  const [addOpen, setAddOpen] = useState(false)
+  const [specialCount, setSpecialCount] = useState<number | null>(null)
+  const onSpecialCount = useCallback((n: number) => setSpecialCount(n), [])
+  // Coming back from the add screen: a toast with a shortcut to add another.
+  const [savedToast, setSavedToast] = useState<'1' | 'noimage' | null>(null)
 
   // The chosen tab lives in the URL (?tab=special) so back navigation and
   // shared links land on it, and is remembered for the next plain visit.
@@ -227,7 +235,21 @@ export default function MyCollectionPage() {
     } catch {}
     const initial = [fromUrl, saved].find((v): v is Tab => !!v && TABS.includes(v))
     if (initial) setTabState(initial)
+
+    const url = new URL(window.location.href)
+    const savedParam = url.searchParams.get('saved')
+    if (savedParam === '1' || savedParam === 'noimage') {
+      setSavedToast(savedParam)
+      url.searchParams.delete('saved')
+      window.history.replaceState(window.history.state, '', url)
+    }
   }, [])
+
+  useEffect(() => {
+    if (!savedToast) return
+    const handle = setTimeout(() => setSavedToast(null), 6000)
+    return () => clearTimeout(handle)
+  }, [savedToast])
 
   const setTab = (next: Tab) => {
     setTabState(next)
@@ -296,21 +318,36 @@ export default function MyCollectionPage() {
 
   return (
     <div className="min-h-screen bg-white">
-      <header className="border-b border-gray-100 pt-[env(safe-area-inset-top)]">
-        <div className="max-w-5xl mx-auto px-4 py-4 flex items-center gap-2">
-          <Link href="/" aria-label={tc('back')} className="p-1 -ml-1 text-gray-900 hover:text-gray-500 shrink-0">
-            <svg width="22" height="22" viewBox="0 0 20 20" fill="none">
-              <path d="M12.5 4.5L7 10l5.5 5.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+      <header className="sticky top-0 z-30 bg-white/95 pt-[env(safe-area-inset-top)] backdrop-blur">
+        <div className="max-w-5xl mx-auto px-2 h-11 flex items-center gap-1">
+          <Link href="/" aria-label={tc('back')} className="w-11 h-11 flex items-center justify-center text-gray-900 hover:text-gray-500 shrink-0">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden>
+              <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </Link>
-          <h1 className="text-lg font-bold text-gray-900 truncate">{t('pageTitle')}</h1>
-          <div className="ml-auto shrink-0">
+          <div className="ml-auto flex items-center shrink-0">
+            {tab === 'special' && sessionStatus === 'authenticated' && (
+              <button
+                type="button"
+                onClick={() => setAddOpen(true)}
+                aria-label={ts('add')}
+                className="w-11 h-11 flex items-center justify-center text-gray-900 hover:text-gray-500"
+              >
+                <PlusIcon />
+              </button>
+            )}
             <TopMenu />
           </div>
         </div>
       </header>
 
-      <main className="max-w-5xl mx-auto px-4 py-6 pb-24">
+      <main className="max-w-5xl mx-auto px-4 pt-0.5 pb-24">
+        <div className="mb-3.5 flex items-baseline gap-2">
+          <h1 className="text-[32px] font-bold tracking-tight text-gray-900">{t('pageTitle')}</h1>
+          {tab === 'special' && specialCount != null && specialCount > 0 && (
+            <span className="text-[15px] text-[#6e6e73] tabular-nums">{specialCount}</span>
+          )}
+        </div>
         {sessionStatus === 'loading' ? (
           <OwnedListSkeleton />
         ) : sessionStatus === 'unauthenticated' ? (
@@ -326,13 +363,15 @@ export default function MyCollectionPage() {
           </div>
         ) : (
           <>
-            <div className="flex gap-1 mb-6 border-b border-gray-100 overflow-x-auto">
+            <div role="tablist" className="grid grid-cols-3 gap-0.5 p-0.5 mb-4 rounded-[9px] bg-[#f2f2f7] max-w-md">
               {TABS.map((key) => (
                 <button
                   key={key}
+                  role="tab"
+                  aria-selected={tab === key}
                   onClick={() => setTab(key)}
-                  className={`shrink-0 px-3 py-2 text-sm font-semibold border-b-2 transition-colors ${
-                    tab === key ? 'text-gray-900 border-gray-900' : 'text-gray-500 border-transparent hover:text-gray-900'
+                  className={`h-[30px] rounded-[7px] text-[13px] text-gray-900 transition-colors ${
+                    tab === key ? 'bg-white font-semibold shadow-[0_1px_3px_rgba(0,0,0,.12)]' : 'font-medium hover:bg-white/50'
                   }`}
                 >
                   {t(key === 'owned' ? 'tabOwnedList' : key === 'stats' ? 'tabStats' : 'tabSpecial')}
@@ -341,7 +380,7 @@ export default function MyCollectionPage() {
             </div>
 
             {tab === 'special' ? (
-              <SpecialList />
+              <SpecialList onAdd={() => setAddOpen(true)} onCount={onSpecialCount} />
             ) : statsLoading || !stats ? (
               tab === 'owned' ? <OwnedListSkeleton /> : <StatsSkeleton />
             ) : tab === 'owned' ? (
@@ -580,6 +619,29 @@ export default function MyCollectionPage() {
           </>
         )}
       </main>
+
+      <AddSpecialSheet open={addOpen} onClose={() => setAddOpen(false)} />
+      {savedToast && (
+        <div
+          role="status"
+          className="fixed inset-x-4 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] z-40 mx-auto flex h-14 max-w-md items-center gap-2.5 rounded-full bg-gray-900 pl-4 pr-2 text-white shadow-[0_8px_24px_rgba(0,0,0,.2)] animate-[sheet-up_.2s_ease-out]"
+        >
+          <CheckIcon className="text-[#34c759]" />
+          <span className="flex-1 truncate text-base font-semibold">
+            {savedToast === 'noimage' ? ts('savedNoPhoto') : ts('saved')}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setSavedToast(null)
+              setAddOpen(true)
+            }}
+            className="h-10 shrink-0 rounded-full bg-white px-4 text-[15px] font-semibold text-gray-900"
+          >
+            {ts('addAnother')}
+          </button>
+        </div>
+      )}
     </div>
   )
 }

@@ -6,41 +6,27 @@ import { useLocale, useTranslations } from 'next-intl'
 import type { SpecialSize } from '@prisma/client'
 import BearbrickThumb from '@/components/BearbrickThumb'
 import Skeleton from '@/components/Skeleton'
-import { SPECIAL_SIZES, sizeLabel, type SpecialEntry } from '@/lib/specials'
+import { SPECIAL_SIZES, displayName, sizeLabel, type SpecialEntry } from '@/lib/specials'
+import { CameraIcon, LockIcon, SearchIcon, SortIcon } from './icons'
 
 type SortKey = 'recent' | 'name' | 'purchased'
 
+const GRID = 'grid grid-cols-3 gap-x-2.5 gap-y-4 sm:grid-cols-4 lg:grid-cols-6'
+
 function ListSkeleton() {
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-      {Array.from({ length: 8 }).map((_, i) => (
-        <div key={i} className="overflow-hidden rounded-2xl border border-gray-100">
-          <Skeleton className="aspect-[3/4] w-full" />
-          <div className="space-y-1.5 p-2.5">
-            <Skeleton className="h-3.5 w-4/5 rounded" />
-            <Skeleton className="h-3 w-1/3 rounded" />
-          </div>
+    <div className={GRID}>
+      {Array.from({ length: 9 }).map((_, i) => (
+        <div key={i}>
+          <Skeleton className="aspect-[3/4] w-full rounded-2xl" />
+          <Skeleton className="mt-1.5 h-3 w-4/5 rounded" />
         </div>
       ))}
     </div>
   )
 }
 
-function AddButton({ label }: { label: string }) {
-  return (
-    <Link
-      href="/my-collection/special/new"
-      aria-label={label}
-      className="fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom))] right-5 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-gray-900 text-white shadow-lg hover:bg-gray-700"
-    >
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden>
-        <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-      </svg>
-    </Link>
-  )
-}
-
-export default function SpecialList() {
+export default function SpecialList({ onAdd, onCount }: { onAdd: () => void; onCount?: (count: number) => void }) {
   const t = useTranslations('specials')
   const locale = useLocale()
   const [entries, setEntries] = useState<SpecialEntry[] | null>(null)
@@ -56,6 +42,10 @@ export default function SpecialList() {
       .catch(() => setFailed(true))
   }, [])
 
+  useEffect(() => {
+    if (entries) onCount?.(entries.reduce((n, e) => n + e.quantity, 0))
+  }, [entries, onCount])
+
   const visible = useMemo(() => {
     if (!entries) return []
     const q = query.trim().toLowerCase()
@@ -64,101 +54,110 @@ export default function SpecialList() {
         (size === 'ALL' || e.item.sizes.includes(size)) &&
         (!q || e.item.name.toLowerCase().includes(q) || (e.item.brandName ?? '').toLowerCase().includes(q))
     )
-    if (sort === 'name') list.sort((a, b) => a.item.name.localeCompare(b.item.name, locale))
+    if (sort === 'name') list.sort((a, b) => displayName(a.item.name).localeCompare(displayName(b.item.name), locale))
     if (sort === 'purchased') list.sort((a, b) => (b.purchasedAt ?? '').localeCompare(a.purchasedAt ?? ''))
     return list
   }, [entries, query, size, sort, locale])
 
-  if (failed) return <p className="py-16 text-center text-sm text-gray-400">{t('loadFailed')}</p>
+  if (failed) return <p className="py-16 text-center text-sm text-[#6e6e73]">{t('loadFailed')}</p>
   if (!entries) return <ListSkeleton />
 
   if (entries.length === 0) {
     return (
-      <div className="rounded-2xl bg-gray-50 px-6 py-12 text-center">
-        <p className="mb-1 text-lg font-semibold text-gray-900">{t('emptyTitle')}</p>
-        <p className="mb-5 text-sm text-gray-500">{t('emptyBody')}</p>
-        <Link href="/my-collection/special/new" className="inline-block rounded-full bg-gray-900 px-5 py-2.5 text-sm font-semibold text-white">
+      <div className="flex flex-col items-center gap-4 px-10 py-16 text-center">
+        <div className="flex h-40 w-[120px] items-end justify-center overflow-hidden rounded-[20px] bg-[#f2f2f4]">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/bearbrick-placeholder.svg" alt="" className="h-32 w-[92px] object-contain opacity-55" />
+        </div>
+        <p className="text-xl font-bold text-gray-900">{t('emptyTitle')}</p>
+        <button
+          type="button"
+          onClick={onAdd}
+          className="flex h-[50px] items-center gap-2 rounded-full bg-gray-900 px-7 text-[17px] font-semibold text-white active:bg-gray-700"
+        >
+          <CameraIcon size={20} />
           {t('addFirst')}
-        </Link>
+        </button>
       </div>
     )
   }
 
-  const count = entries.reduce((n, e) => n + e.quantity, 0)
-  const spent = entries.reduce((n, e) => n + (e.purchasePrice ?? 0) * e.quantity, 0)
-  const money = new Intl.NumberFormat(locale, { style: 'currency', currency: 'KRW', maximumFractionDigits: 0 })
-
   return (
     <div>
-      <p className="mb-3 text-sm text-gray-500">
-        {spent > 0 ? t('summary', { count, amount: money.format(spent) }) : t('summaryNoPrice', { count })}
-      </p>
-      <input
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder={t('listSearch')}
-        className="mb-3 w-full rounded-xl border border-gray-200 px-3 py-2.5 text-[15px] placeholder:text-gray-400 focus:border-gray-900 focus:outline-none"
-      />
-      <div className="mb-4 flex items-center gap-2 overflow-x-auto pb-1">
+      <div className="mb-3 flex items-center gap-2">
+        <label className="flex h-9 flex-1 items-center gap-1.5 rounded-[10px] bg-[#f2f2f7] px-2.5 text-[#6e6e73]">
+          <SearchIcon />
+          <span className="sr-only">{t('search')}</span>
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t('search')}
+            className="min-w-0 flex-1 bg-transparent text-base text-gray-900 placeholder:text-[#8e8e93] focus:outline-none"
+          />
+        </label>
+        {/* The icon is the face; the native select on top opens the OS picker. */}
+        <label className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[#f2f2f7] text-gray-900">
+          <SortIcon />
+          <select
+            value={sort}
+            onChange={(e) => setSort(e.target.value as SortKey)}
+            aria-label={t('sortLabel')}
+            className="absolute inset-0 cursor-pointer opacity-0"
+          >
+            <option value="recent">{t('sortRecent')}</option>
+            <option value="name">{t('sortName')}</option>
+            <option value="purchased">{t('sortPurchased')}</option>
+          </select>
+        </label>
+      </div>
+
+      <div className="-mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {(['ALL', ...SPECIAL_SIZES] as const).map((s) => (
           <button
             key={s}
             type="button"
+            aria-pressed={size === s}
             onClick={() => setSize(s)}
-            className={`shrink-0 rounded-full px-3 py-1 text-sm ring-1 ${
-              size === s ? 'bg-gray-900 text-white ring-gray-900' : 'text-gray-700 ring-gray-200'
+            className={`h-8 shrink-0 rounded-full px-3.5 text-sm ${
+              size === s ? 'bg-gray-900 font-semibold text-white' : 'bg-[#f2f2f7] font-medium text-gray-900'
             }`}
           >
             {s === 'ALL' ? t('sizeAll') : sizeLabel(s, null, t('sizeOther'))}
           </button>
         ))}
-        <select
-          value={sort}
-          onChange={(e) => setSort(e.target.value as SortKey)}
-          className="ml-auto shrink-0 bg-transparent py-1 text-sm text-gray-600 focus:outline-none"
-          aria-label={t('sortLabel')}
-        >
-          <option value="recent">{t('sortRecent')}</option>
-          <option value="name">{t('sortName')}</option>
-          <option value="purchased">{t('sortPurchased')}</option>
-        </select>
       </div>
 
       {visible.length === 0 ? (
-        <p className="py-12 text-center text-sm text-gray-400">{t('noResults')}</p>
+        <p className="py-12 text-center text-sm text-[#6e6e73]">{t('noResults')}</p>
       ) : (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        <div className={GRID}>
           {visible.map((e) => (
-            <Link
-              key={e.id}
-              href={`/my-collection/special/${e.id}`}
-              className="overflow-hidden rounded-2xl border border-gray-100 transition-shadow hover:shadow-md"
-            >
-              <div className="relative aspect-[3/4] bg-gray-50">
+            <Link key={e.id} href={`/my-collection/special/${e.id}`} className="group block">
+              <div className="relative aspect-[3/4] overflow-hidden rounded-2xl bg-[#f2f2f4]">
                 <BearbrickThumb src={e.item.imageUrl} alt={e.item.name} />
                 {e.quantity > 1 && (
-                  <span className="absolute right-2 top-2 rounded-full bg-gray-900/80 px-2 py-0.5 text-xs font-semibold text-white">
-                    ×{e.quantity}
+                  <span className="absolute bottom-1.5 right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-gray-900 px-1.5 text-xs font-semibold text-white">
+                    {e.quantity}
                   </span>
                 )}
                 {e.item.isMine && e.item.visibility !== 'PUBLIC' && (
-                  <span className="absolute left-2 top-2 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium text-gray-600">
-                    {e.item.visibility === 'HIDDEN' ? t('hidden') : t('private')}
+                  <span
+                    role="img"
+                    aria-label={e.item.visibility === 'HIDDEN' ? t('hidden') : t('private')}
+                    className="absolute left-1.5 top-1.5 flex h-[22px] w-[22px] items-center justify-center rounded-full bg-white/90 text-gray-900"
+                  >
+                    <LockIcon />
                   </span>
                 )}
               </div>
-              <div className="p-2.5">
-                <p className="line-clamp-2 text-sm font-semibold leading-snug text-gray-900">{e.item.name}</p>
-                <p className="mt-0.5 truncate text-xs text-gray-500">
-                  {e.item.sizes.map((s) => sizeLabel(s, e.item.otherSize, t('sizeOther'))).join(' · ')}
-                  {e.item.brandName ? ` · ${e.item.brandName}` : ''}
-                </p>
-              </div>
+              <p className="mx-0.5 mt-1.5 line-clamp-2 text-[13px] leading-[1.3] text-gray-900 group-hover:underline">
+                {displayName(e.item.name)}
+              </p>
             </Link>
           ))}
         </div>
       )}
-      <AddButton label={t('add')} />
     </div>
   )
 }

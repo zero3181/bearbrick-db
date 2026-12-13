@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import type { SpecialCondition, SpecialSize } from '@prisma/client'
 import { SPECIAL_CONDITIONS, SPECIAL_SIZES, SIZE_PERCENT, NAME_MAX, type RegularMatch } from '@/lib/specials'
-import PhotoPicker from './PhotoPicker'
+import ActionSheet from './ActionSheet'
+import { CameraIcon, PhotosIcon, SparkleIcon, TrashIcon } from './icons'
 
 export type PhotoValue = { kind: 'file'; file: File; preview: string } | { kind: 'url'; url: string } | null
 
@@ -44,16 +45,41 @@ export const emptySpecialForm = (): SpecialFormValues => ({
 
 type Matches = { mine: { id: string; name: string; imageUrl: string | null }[]; regular: RegularMatch[] }
 
-function AiBadge() {
+// Returns the message key for the first problem, or null if it can be saved.
+export function validateSpecialForm(values: SpecialFormValues): 'nameMissing' | 'sizeMissing' | null {
+  if (!values.name.trim()) return 'nameMissing'
+  if (values.sizes.length === 0) return 'sizeMissing'
+  return null
+}
+
+const digits = (s: string, max: number) => s.replace(/\D/g, '').slice(0, max)
+
+// iOS grouped-list building blocks.
+function Group({ title, footer, children }: { title?: string; footer?: string; children: React.ReactNode }) {
   return (
-    <span className="ml-1.5 inline-flex items-center rounded px-1 text-[10px] font-bold leading-4 text-blue-700 bg-blue-50 ring-1 ring-blue-200">
-      AI
-    </span>
+    <section>
+      {title && <h2 className="mx-4 mb-1.5 text-[13px] font-medium text-[#6e6e73]">{title}</h2>}
+      <div className="overflow-hidden rounded-xl bg-white">{children}</div>
+      {footer && <p className="mx-4 mt-1.5 text-[13px] text-[#6e6e73]">{footer}</p>}
+    </section>
   )
 }
 
-const inputCls =
-  'w-full rounded-xl border border-gray-200 px-3 py-2.5 text-[15px] text-gray-900 placeholder:text-gray-400 focus:border-gray-900 focus:outline-none disabled:bg-gray-50 disabled:text-gray-500'
+const ROW = 'flex min-h-12 items-center gap-2 border-b border-[#e5e5ea] px-4 last:border-b-0'
+const FIELD =
+  'min-w-0 bg-transparent text-[17px] text-gray-900 placeholder:text-[#8e8e93] focus:outline-none disabled:text-[#6e6e73]'
+const VALUE_FIELD = `${FIELD} text-right text-[#6e6e73] focus:text-gray-900`
+
+function LabeledRow({ label, htmlFor, children }: { label: string; htmlFor?: string; children: React.ReactNode }) {
+  return (
+    <div className={ROW}>
+      <label htmlFor={htmlFor} className="flex-1 text-[17px] text-gray-900">
+        {label}
+      </label>
+      {children}
+    </div>
+  )
+}
 
 export default function SpecialForm({
   values,
@@ -66,11 +92,8 @@ export default function SpecialForm({
   hidden = false,
   onPickPhoto,
   onOpenMatch,
-  submitLabel,
-  submitting,
+  selfId,
   error,
-  onSubmit,
-  extraActions,
 }: {
   values: SpecialFormValues
   onChange: (next: SpecialFormValues) => void
@@ -82,19 +105,14 @@ export default function SpecialForm({
   hidden?: boolean
   onPickPhoto: (file: File) => void
   onOpenMatch?: (collectionId: string) => void
-  submitLabel: string
-  submitting: boolean
+  // The collection row being edited, so it isn't offered as its own duplicate.
+  selfId?: string
   error?: string | null
-  onSubmit: () => void
-  extraActions?: React.ReactNode
 }) {
   const t = useTranslations('specials')
-  const [more, setMore] = useState(
-    () => !!(values.brandName || values.releaseYear || values.purchasePrice || values.memo || values.condition)
-  )
   const [matches, setMatches] = useState<Matches | null>(null)
   const [addedRegular, setAddedRegular] = useState<Set<string>>(new Set())
-  const [validation, setValidation] = useState<string | null>(null)
+  const [photoSheet, setPhotoSheet] = useState(false)
   const firstName = useRef(values.name)
 
   const set = <K extends keyof SpecialFormValues>(key: K, value: SpecialFormValues[K]) =>
@@ -104,7 +122,7 @@ export default function SpecialForm({
   // name the form opened with on the edit screen - that one is this item.
   useEffect(() => {
     const q = values.name.trim()
-    if (q.length < 2 || (!canEditItem && q === firstName.current)) {
+    if (q.length < 2 || (selfId && q === firstName.current.trim())) {
       setMatches(null)
       return
     }
@@ -115,7 +133,7 @@ export default function SpecialForm({
         .catch(() => {})
     }, 400)
     return () => clearTimeout(handle)
-  }, [values.name, canEditItem])
+  }, [values.name, selfId])
 
   const toggleSize = (size: SpecialSize) => {
     onTouchField('sizes')
@@ -132,68 +150,85 @@ export default function SpecialForm({
     if (res.ok) setAddedRegular((prev) => new Set(prev).add(id))
   }
 
-  const submit = () => {
-    if (!values.name.trim()) return setValidation(t('nameMissing'))
-    if (values.sizes.length === 0) return setValidation(t('sizeMissing'))
-    setValidation(null)
-    onSubmit()
-  }
-
+  const quantity = Math.max(1, Number(values.quantity) || 1)
   const photoSrc = values.photo?.kind === 'file' ? values.photo.preview : values.photo?.kind === 'url' ? values.photo.url : null
-  const mineMatches = matches?.mine.filter((m) => m.name.trim() !== firstName.current.trim() || canEditItem) ?? []
+  const mineMatches = matches?.mine.filter((m) => m.id !== selfId) ?? []
   const regularMatches = matches?.regular ?? []
+  const ai = (f: AiField) => aiFields.has(f) && <SparkleIcon label={t('aiAutofill')} />
 
   return (
-    <div className="space-y-5">
-      {notice && <p className="rounded-xl bg-blue-50 px-3 py-2.5 text-sm text-blue-900">{notice}</p>}
-      {hidden && <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-900">{t('hiddenNotice')}</p>}
-
+    <div className="space-y-7">
       {/* Photo */}
       <div>
-        <div className="relative aspect-[3/4] w-full max-w-[240px] mx-auto overflow-hidden rounded-2xl bg-gray-50 ring-1 ring-gray-100">
+        <div className="relative mx-auto aspect-[3/4] w-48 overflow-hidden rounded-[20px] bg-white">
           {photoSrc ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={photoSrc} alt="" className="h-full w-full object-contain" />
           ) : (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src="/bearbrick-placeholder.svg" alt="" className="mx-auto h-4/5 w-4/5 translate-y-[12%] object-contain" />
+            <img src="/bearbrick-placeholder.svg" alt="" className="mx-auto h-4/5 w-4/5 translate-y-[12%] object-contain opacity-55" />
           )}
           {analyzing && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/70 backdrop-blur-[1px]">
-              <span className="h-6 w-6 animate-spin rounded-full border-2 border-gray-300 border-t-gray-900" />
-              <span className="text-sm font-medium text-gray-900">{t('analyzing')}</span>
+            <div role="status" aria-label={t('analyzing')} className="absolute inset-0 flex items-center justify-center bg-white/70">
+              <span className="h-7 w-7 animate-spin rounded-full border-[3px] border-black/10 border-t-gray-900" />
             </div>
           )}
+          {canEditItem && (
+            <button
+              type="button"
+              onClick={() => setPhotoSheet(true)}
+              aria-label={t('photoChange')}
+              className="absolute bottom-2 right-2 flex h-9 w-9 items-center justify-center rounded-full bg-gray-900/75 text-white active:bg-gray-900"
+            >
+              <CameraIcon size={18} />
+            </button>
+          )}
         </div>
-        {canEditItem && (
-          <div className="mt-2 flex justify-center gap-2">
-            <PhotoPicker onSelect={onPickPhoto} variant="compact" />
-            {values.photo && (
-              <button type="button" onClick={() => set('photo', null)} className="px-3 py-1.5 text-sm text-gray-500 hover:text-gray-900">
-                {t('photoRemove')}
-              </button>
-            )}
-          </div>
-        )}
+        {notice && <p className="mx-auto mt-3 max-w-xs text-center text-[13px] text-[#6e6e73]">{notice}</p>}
       </div>
+      <ActionSheet
+        open={photoSheet}
+        onClose={() => setPhotoSheet(false)}
+        label={t('photoChange')}
+        actions={[
+          { key: 'camera', label: t('takePhoto'), icon: <CameraIcon />, photo: 'camera', onPhoto: onPickPhoto },
+          { key: 'photos', label: t('library'), icon: <PhotosIcon />, photo: 'photos', onPhoto: onPickPhoto },
+          ...(values.photo
+            ? [{ key: 'remove', label: t('photoRemove'), icon: <TrashIcon />, destructive: true, onClick: () => set('photo', null) }]
+            : []),
+        ]}
+      />
+
+      {hidden && <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">{t('hiddenNotice')}</p>}
+      {!canEditItem && <p className="px-4 text-[13px] text-[#6e6e73]">{t('notMineNotice')}</p>}
+      {error && (
+        <p role="alert" className="px-4 text-sm font-medium text-[#d70015]">
+          {error}
+        </p>
+      )}
 
       {/* Name */}
       <div>
-        <label className="mb-1.5 flex items-center text-sm font-semibold text-gray-900">
-          {t('name')} <span className="ml-1 font-normal text-gray-400">{t('required')}</span>
-          {aiFields.has('name') && <AiBadge />}
-        </label>
-        <input
-          value={values.name}
-          maxLength={NAME_MAX}
-          disabled={!canEditItem}
-          onChange={(e) => {
-            onTouchField('name')
-            set('name', e.target.value)
-          }}
-          placeholder={t('namePlaceholder')}
-          className={inputCls}
-        />
+        <Group>
+          <div className={ROW}>
+            <label htmlFor="special-name" className="sr-only">
+              {t('name')}
+            </label>
+            <input
+              id="special-name"
+              value={values.name}
+              maxLength={NAME_MAX}
+              disabled={!canEditItem}
+              onChange={(e) => {
+                onTouchField('name')
+                set('name', e.target.value)
+              }}
+              placeholder={t('name')}
+              className={`${FIELD} flex-1`}
+            />
+            {ai('name')}
+          </div>
+        </Group>
         {(mineMatches.length > 0 || regularMatches.length > 0) && (
           <div className="mt-2 space-y-1.5">
             {mineMatches.map((m) => (
@@ -201,23 +236,23 @@ export default function SpecialForm({
                 key={m.id}
                 type="button"
                 onClick={() => onOpenMatch?.(m.id)}
-                className="flex w-full items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-left text-sm"
+                className="flex w-full items-center gap-2 rounded-xl bg-amber-50 px-4 py-2.5 text-left text-sm"
               >
                 <span className="shrink-0 font-semibold text-amber-900">{t('inMine')}</span>
                 <span className="truncate text-amber-800">{m.name}</span>
               </button>
             ))}
             {regularMatches.map((r) => (
-              <div key={r.id} className="flex items-center gap-2 rounded-xl bg-gray-50 px-3 py-2 text-sm">
+              <div key={r.id} className="flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm">
                 <span className="shrink-0 font-semibold text-gray-900">{t('inRegular')}</span>
-                <span className="min-w-0 flex-1 truncate text-gray-600">
+                <span className="min-w-0 flex-1 truncate text-[#6e6e73]">
                   {r.name}
                   {r.seriesName ? ` · ${r.seriesName}` : ''}
                 </span>
                 {r.owned || addedRegular.has(r.id) ? (
-                  <span className="shrink-0 text-xs text-gray-400">{t('owned')}</span>
+                  <span className="shrink-0 text-xs text-[#6e6e73]">{t('owned')}</span>
                 ) : (
-                  <button type="button" onClick={() => addToRegular(r.id)} className="shrink-0 text-xs font-semibold text-blue-600">
+                  <button type="button" onClick={() => addToRegular(r.id)} className="shrink-0 text-xs font-semibold text-[#0a66d6]">
                     {t('addToRegular')}
                   </button>
                 )}
@@ -228,182 +263,191 @@ export default function SpecialForm({
       </div>
 
       {/* Sizes */}
-      <div>
-        <label className="mb-1.5 flex items-center text-sm font-semibold text-gray-900">
-          {t('size')} <span className="ml-1 font-normal text-gray-400">{t('required')}</span>
-          {aiFields.has('sizes') && <AiBadge />}
-        </label>
-        <div className="flex flex-wrap gap-2">
-          {SPECIAL_SIZES.map((size) => {
-            const on = values.sizes.includes(size)
-            return (
-              <button
-                key={size}
-                type="button"
-                disabled={!canEditItem}
-                onClick={() => toggleSize(size)}
-                aria-pressed={on}
-                className={`min-w-[64px] rounded-full px-3.5 py-1.5 text-sm font-medium ring-1 transition-colors ${
-                  on ? 'bg-gray-900 text-white ring-gray-900' : 'bg-white text-gray-700 ring-gray-200 hover:ring-gray-400'
-                } disabled:opacity-60`}
-              >
-                {size === 'OTHER' ? t('sizeOther') : `${SIZE_PERCENT[size]}%`}
-              </button>
-            )
-          })}
-        </div>
-        {values.sizes.includes('OTHER') && (
-          <input
-            inputMode="numeric"
-            value={values.otherSize}
-            disabled={!canEditItem}
-            onChange={(e) => set('otherSize', e.target.value.replace(/\D/g, '').slice(0, 5))}
-            placeholder={t('otherSizePlaceholder')}
-            className={`${inputCls} mt-2 max-w-[200px]`}
-          />
-        )}
-        <p className="mt-1.5 text-xs text-gray-400">{t('sizeHint')}</p>
-      </div>
-
-      {/* More */}
-      <div className="rounded-2xl ring-1 ring-gray-100">
-        <button
-          type="button"
-          onClick={() => setMore((m) => !m)}
-          className="flex w-full items-center justify-between px-4 py-3 text-left"
-          aria-expanded={more}
-        >
-          <span>
-            <span className="block text-sm font-semibold text-gray-900">{t('more')}</span>
-            {!more && <span className="block text-xs text-gray-400">{t('moreHint')}</span>}
-          </span>
-          <svg width="16" height="16" viewBox="0 0 20 20" className={`text-gray-400 transition-transform ${more ? 'rotate-180' : ''}`}>
-            <path d="M5 7.5l5 5 5-5" stroke="currentColor" strokeWidth="1.75" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </button>
-        {more && (
-          <div className="grid grid-cols-2 gap-3 border-t border-gray-100 px-4 py-4">
-            <div className="col-span-2">
-              <label className="mb-1 flex items-center text-xs font-semibold text-gray-600">
-                {t('brand')}
-                {aiFields.has('brandName') && <AiBadge />}
-              </label>
-              <input
-                value={values.brandName}
-                maxLength={100}
-                disabled={!canEditItem}
-                onChange={(e) => {
-                  onTouchField('brandName')
-                  set('brandName', e.target.value)
-                }}
-                className={inputCls}
-              />
-            </div>
-            <div>
-              <label className="mb-1 flex items-center text-xs font-semibold text-gray-600">
-                {t('year')}
-                {aiFields.has('releaseYear') && <AiBadge />}
-              </label>
-              <input
-                inputMode="numeric"
-                value={values.releaseYear}
-                disabled={!canEditItem}
-                onChange={(e) => {
-                  onTouchField('releaseYear')
-                  set('releaseYear', e.target.value.replace(/\D/g, '').slice(0, 4))
-                }}
-                placeholder="2024"
-                className={inputCls}
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-gray-600">{t('quantity')}</label>
-              <input
-                inputMode="numeric"
-                value={values.quantity}
-                onChange={(e) => set('quantity', e.target.value.replace(/\D/g, '').slice(0, 4))}
-                className={inputCls}
-              />
-            </div>
-            <div className="col-span-2">
-              <label className="mb-1 block text-xs font-semibold text-gray-600">{t('condition')}</label>
-              <div className="flex flex-wrap gap-2">
-                {SPECIAL_CONDITIONS.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    aria-pressed={values.condition === c}
-                    onClick={() => set('condition', values.condition === c ? '' : c)}
-                    className={`rounded-full px-3 py-1.5 text-sm ring-1 ${
-                      values.condition === c ? 'bg-gray-900 text-white ring-gray-900' : 'text-gray-700 ring-gray-200'
-                    }`}
-                  >
-                    {t(`condition_${c}`)}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-gray-600">{t('purchasePrice')}</label>
-              <input
-                inputMode="numeric"
-                value={values.purchasePrice}
-                onChange={(e) => set('purchasePrice', e.target.value.replace(/\D/g, '').slice(0, 10))}
-                className={inputCls}
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-gray-600">{t('purchasedAt')}</label>
-              <input type="date" value={values.purchasedAt} onChange={(e) => set('purchasedAt', e.target.value)} className={inputCls} />
-            </div>
-            <div className="col-span-2">
-              <label className="mb-1 block text-xs font-semibold text-gray-600">{t('memo')}</label>
-              <textarea
-                value={values.memo}
-                maxLength={1000}
-                rows={2}
-                onChange={(e) => set('memo', e.target.value)}
-                className={inputCls}
-              />
-            </div>
+      <section>
+        <h2 className="mx-4 mb-1.5 flex items-center gap-1 text-[13px] font-medium text-[#6e6e73]">
+          {t('size')}
+          {aiFields.has('sizes') && <SparkleIcon size={14} label={t('aiAutofill')} />}
+        </h2>
+        <div className="space-y-2.5 rounded-xl bg-white px-3 py-2.5">
+          <div className="flex flex-wrap gap-1.5">
+            {SPECIAL_SIZES.map((size) => {
+              const on = values.sizes.includes(size)
+              return (
+                <button
+                  key={size}
+                  type="button"
+                  disabled={!canEditItem}
+                  onClick={() => toggleSize(size)}
+                  aria-pressed={on}
+                  className={`h-[34px] min-w-16 rounded-full px-3.5 text-[15px] disabled:opacity-60 ${
+                    on ? 'bg-gray-900 font-semibold text-white' : 'bg-[#f2f2f7] font-medium text-gray-900'
+                  }`}
+                >
+                  {size === 'OTHER' ? t('sizeOther') : `${SIZE_PERCENT[size]}%`}
+                </button>
+              )
+            })}
           </div>
-        )}
-      </div>
+          {values.sizes.includes('OTHER') && (
+            <input
+              inputMode="numeric"
+              aria-label={t('otherSizePlaceholder')}
+              value={values.otherSize}
+              disabled={!canEditItem}
+              onChange={(e) => set('otherSize', digits(e.target.value, 5))}
+              placeholder={t('otherSizePlaceholder')}
+              className={`${FIELD} w-full rounded-lg bg-[#f2f2f7] px-3 py-2`}
+            />
+          )}
+        </div>
+      </section>
 
-      {/* Publish */}
-      {canEditItem && !hidden && (
-        <label className="flex cursor-pointer items-start gap-3">
-          <span className="flex-1">
-            <span className="block text-sm font-semibold text-gray-900">{t('publish')}</span>
-            <span className="block text-xs text-gray-500">{t('publishHint')}</span>
-          </span>
+      {/* Ownership */}
+      <Group title={t('groupOwn')}>
+        <div className={ROW}>
+          <span className="flex-1 text-[17px] text-gray-900">{t('quantity')}</span>
+          <div className="flex items-center rounded-lg bg-[#f2f2f7]">
+            <button
+              type="button"
+              aria-label={t('qtyDec')}
+              disabled={quantity <= 1}
+              onClick={() => set('quantity', String(quantity - 1))}
+              className="h-8 w-11 text-xl text-gray-900 disabled:text-[#c7c7cc]"
+            >
+              −
+            </button>
+            <span aria-live="polite" className="min-w-6 text-center text-[17px] font-semibold tabular-nums">
+              {quantity}
+            </span>
+            <button
+              type="button"
+              aria-label={t('qtyInc')}
+              onClick={() => set('quantity', String(Math.min(9999, quantity + 1)))}
+              className="h-8 w-11 text-xl text-gray-900"
+            >
+              +
+            </button>
+          </div>
+        </div>
+        <div className={`${ROW} py-2`}>
+          <div role="radiogroup" aria-label={t('condition')} className="grid flex-1 grid-cols-3 gap-0.5 rounded-[9px] bg-[#f2f2f7] p-0.5">
+            {SPECIAL_CONDITIONS.map((c) => {
+              const on = values.condition === c
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  // Tapping the selected one again clears it: condition is optional.
+                  onClick={() => set('condition', on ? '' : c)}
+                  className={`h-[30px] rounded-[7px] text-[13px] text-gray-900 ${
+                    on ? 'bg-white font-semibold shadow-[0_1px_3px_rgba(0,0,0,.12)]' : 'font-medium'
+                  }`}
+                >
+                  {t(`condition_${c}`)}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+        <LabeledRow label={t('purchasePriceShort')} htmlFor="special-price">
           <input
-            type="checkbox"
-            role="switch"
-            checked={values.isPublic}
-            onChange={(e) => set('isPublic', e.target.checked)}
-            className="peer sr-only"
+            id="special-price"
+            inputMode="numeric"
+            value={values.purchasePrice}
+            onChange={(e) => set('purchasePrice', digits(e.target.value, 10))}
+            placeholder="₩0"
+            className={`${VALUE_FIELD} w-36`}
           />
-          <span
-            aria-hidden
-            className="relative mt-0.5 h-6 w-11 shrink-0 rounded-full bg-gray-200 transition-colors peer-checked:bg-blue-600 peer-focus-visible:ring-2 peer-focus-visible:ring-blue-300 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-5"
+        </LabeledRow>
+        <LabeledRow label={t('purchasedAt')} htmlFor="special-date">
+          <input
+            id="special-date"
+            type="date"
+            value={values.purchasedAt}
+            onChange={(e) => set('purchasedAt', e.target.value)}
+            className={`${VALUE_FIELD} w-40`}
           />
-        </label>
+        </LabeledRow>
+      </Group>
+
+      {/* Item info */}
+      <Group title={t('groupInfo')}>
+        <LabeledRow label={t('brandShort')} htmlFor="special-brand">
+          <input
+            id="special-brand"
+            value={values.brandName}
+            maxLength={100}
+            disabled={!canEditItem}
+            onChange={(e) => {
+              onTouchField('brandName')
+              set('brandName', e.target.value)
+            }}
+            placeholder={t('none')}
+            className={`${VALUE_FIELD} w-44`}
+          />
+          {ai('brandName')}
+        </LabeledRow>
+        <LabeledRow label={t('year')} htmlFor="special-year">
+          <input
+            id="special-year"
+            inputMode="numeric"
+            value={values.releaseYear}
+            disabled={!canEditItem}
+            onChange={(e) => {
+              onTouchField('releaseYear')
+              set('releaseYear', digits(e.target.value, 4))
+            }}
+            placeholder={t('none')}
+            className={`${VALUE_FIELD} w-24`}
+          />
+          {ai('releaseYear')}
+        </LabeledRow>
+      </Group>
+
+      <Group>
+        <div className="px-4 py-3">
+          <label htmlFor="special-memo" className="sr-only">
+            {t('memo')}
+          </label>
+          <textarea
+            id="special-memo"
+            value={values.memo}
+            maxLength={1000}
+            rows={3}
+            onChange={(e) => set('memo', e.target.value)}
+            placeholder={t('memo')}
+            className={`${FIELD} w-full resize-none`}
+          />
+        </div>
+      </Group>
+
+      {canEditItem && !hidden && (
+        <Group footer={t('publicNote')}>
+          <div className={ROW}>
+            <span id="special-public" className="flex-1 text-[17px] text-gray-900">
+              {t('catalogPublic')}
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={values.isPublic}
+              aria-labelledby="special-public"
+              onClick={() => set('isPublic', !values.isPublic)}
+              className={`relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-blue-300 ${
+                values.isPublic ? 'bg-[#34c759]' : 'bg-[#e9e9eb]'
+              }`}
+            >
+              <span
+                className={`absolute left-0.5 top-0.5 h-[27px] w-[27px] rounded-full bg-white shadow-[0_2px_4px_rgba(0,0,0,.18)] transition-transform ${
+                  values.isPublic ? 'translate-x-5' : ''
+                }`}
+              />
+            </button>
+          </div>
+        </Group>
       )}
-
-      {(validation || error) && <p className="text-sm text-red-600">{validation || error}</p>}
-
-      <div className="flex gap-2">
-        {extraActions}
-        <button
-          type="button"
-          onClick={submit}
-          disabled={submitting || analyzing}
-          className="flex-1 rounded-full bg-gray-900 py-3 text-[15px] font-semibold text-white hover:bg-gray-700 disabled:opacity-50"
-        >
-          {submitting ? t('saving') : submitLabel}
-        </button>
-      </div>
     </div>
   )
 }

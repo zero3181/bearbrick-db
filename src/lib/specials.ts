@@ -188,3 +188,14 @@ export type RegularMatch = {
   imageUrl: string | null
   owned: boolean
 }
+
+// Short name for tight spots (grid tiles): drops the "BE@RBRICK x" prefix and
+// trailing size marks ("100% & 400%", "400% Set"), which the size filter and
+// the photo already say. Falls back to the full name if nothing is left.
+export function displayName(name: string) {
+  const short = name
+    .replace(/^\s*(be@rbrick|bearbrick|베어브릭)\s*([x×]\s+)?/i, '')
+    .replace(/(\s*\d+\s*%\s*(&|\+|,|·|and)?)+\s*(set|세트)?\s*$/i, '')
+    .trim()
+  return short || name
+}
