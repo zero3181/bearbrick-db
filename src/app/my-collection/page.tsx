@@ -264,16 +264,6 @@ export default function MyCollectionPage() {
             </svg>
           </Link>
           <div className="ml-auto flex items-center shrink-0">
-            {tab === 'special' && sessionStatus === 'authenticated' && (
-              <button
-                type="button"
-                onClick={() => setAddOpen(true)}
-                aria-label={ts('add')}
-                className="w-11 h-11 flex items-center justify-center text-gray-900 hover:text-gray-500"
-              >
-                <PlusIcon />
-              </button>
-            )}
             <TopMenu />
           </div>
         </div>
@@ -502,6 +492,19 @@ export default function MyCollectionPage() {
         )}
       </main>
 
+      {/* Add button floats bottom-right on the collab & limited tab. Hidden
+          while empty (the empty state has its own big button) and while the
+          saved toast is up (it has its own "add another"). */}
+      {tab === 'special' && sessionStatus === 'authenticated' && !!specialCount && !savedToast && !addOpen && (
+        <button
+          type="button"
+          onClick={() => setAddOpen(true)}
+          className="fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom))] right-[max(1rem,calc((100vw-64rem)/2+1rem))] z-30 flex h-14 items-center gap-1.5 rounded-full bg-gray-900 pl-4 pr-5 text-[17px] font-semibold text-white shadow-[0_8px_24px_rgba(0,0,0,.25)] transition-transform active:scale-95 hover:bg-gray-700"
+        >
+          <PlusIcon />
+          {ts('add')}
+        </button>
+      )}
       <AddSpecialSheet open={addOpen} onClose={() => setAddOpen(false)} />
       {savedToast && (
         <div
