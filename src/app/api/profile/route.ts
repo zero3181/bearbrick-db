@@ -1,7 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { requireUser } from '@/lib/serverAuth'
 import { getOrCreateDeletedUserId } from '@/lib/deletedUser'
+import { deleteR2Url } from '@/lib/normalizeImage'
 
 export async function GET(request: NextRequest) {
   const session = await requireUser(request)
@@ -64,7 +65,23 @@ export async function DELETE(request: NextRequest) {
   // before deleting them - Account, Session, and CollectionItem cascade
   // automatically via the schema, but Bearbrick/BearbrickImage/edit_requests/
   // image_requests/user_submitted_images don't, and are meant to survive.
+  // Non-regular items: only public ones someone else also has are part of
+  // the shared catalog and stay (credited to the deleted-user account); the
+  // rest were this person's own records and go, photos included.
+  const ownSpecials = await prisma.specialItem.findMany({
+    where: { createdById: userId },
+    select: {
+      id: true,
+      imageUrl: true,
+      visibility: true,
+      _count: { select: { collected: { where: { userId: { not: userId } } } } },
+    },
+  })
+  const specialsToDelete = ownSpecials.filter((s) => s.visibility !== 'PUBLIC' || s._count.collected === 0)
+
   await prisma.$transaction([
+    prisma.specialItem.deleteMany({ where: { id: { in: specialsToDelete.map((s) => s.id) } } }),
+    prisma.specialItem.updateMany({ where: { createdById: userId }, data: { createdById: deletedUserId } }),
     prisma.bearbrick.updateMany({ where: { createdById: userId }, data: { createdById: deletedUserId } }),
     prisma.bearbrickImage.updateMany({ where: { uploadedById: userId }, data: { uploadedById: deletedUserId } }),
     prisma.edit_requests.updateMany({ where: { requestedById: userId }, data: { requestedById: deletedUserId } }),
@@ -76,6 +93,8 @@ export async function DELETE(request: NextRequest) {
     prisma.user_submitted_images.updateMany({ where: { reviewedById: userId }, data: { reviewedById: deletedUserId } }),
     prisma.user.delete({ where: { id: userId } }),
   ])
+
+  after(() => Promise.all(specialsToDelete.map((s) => deleteR2Url(s.imageUrl))))
 
   return new NextResponse(null, { status: 204 })
 }

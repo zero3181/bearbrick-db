@@ -201,6 +201,9 @@ model User {
   edit_requests                                                    edit_requests[]
   image_requests                                                   image_requests[]
   collectionItems                                                  CollectionItem[]
+  specialItems                                                     SpecialItem[]
+  specialCollectionItems                                           SpecialCollectionItem[]
+  specialAiLogs                                                    SpecialAiLog[]
   user_submitted_images_user_submitted_images_reviewedByIdTousers  user_submitted_images[] @relation("user_submitted_images_reviewedByIdTousers")
   user_submitted_images_user_submitted_images_submittedByIdTousers user_submitted_images[] @relation("user_submitted_images_submittedByIdTousers")
 
@@ -232,4 +235,83 @@ enum UserRole {
   USER
   ADMIN
   OWNER
+}
+
+// Non-regular (collab, limited, exclusive) BE@RBRICKs that users register
+// themselves - there are too many of them to build a catalog up front. Kept
+// apart from the regular-series tables so that side stays untouched.
+enum SpecialVisibility {
+  PUBLIC
+  PRIVATE
+  HIDDEN
+}
+
+enum SpecialCondition {
+  SEALED
+  OPENED
+  NO_BOX
+}
+
+enum SpecialSize {
+  S100
+  S200
+  S400
+  S1000
+  OTHER
+}
+
+model SpecialItem {
+  id          String                  @id @default(cuid())
+  name        String
+  sizes       SpecialSize[]
+  // The % when "other" is picked (50, 70, ...); null if the user didn't know.
+  otherSize   Int?
+  imageUrl    String?
+  brandName   String?
+  releaseYear Int?
+  sourceUrl   String?
+  visibility  SpecialVisibility       @default(PUBLIC)
+  // What the photo analysis suggested, kept to measure how often people
+  // accept it as-is.
+  aiName      String?
+  createdById String
+  createdAt   DateTime                @default(now())
+  updatedAt   DateTime                @updatedAt
+  createdBy   User                    @relation(fields: [createdById], references: [id])
+  collected   SpecialCollectionItem[]
+
+  @@index([createdById])
+  @@index([visibility, name])
+  @@map("special_items")
+}
+
+model SpecialCollectionItem {
+  id            String            @id @default(cuid())
+  userId        String
+  specialItemId String
+  quantity      Int               @default(1)
+  condition     SpecialCondition?
+  purchasePrice Int?
+  purchasedAt   DateTime?
+  memo          String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  specialItem   SpecialItem       @relation(fields: [specialItemId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, specialItemId])
+  @@index([userId, createdAt])
+  @@map("special_collection_items")
+}
+
+// One row per photo analysis, for the per-user daily cap.
+model SpecialAiLog {
+  id        String   @id @default(cuid())
+  userId    String
+  ok        Boolean
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("special_ai_logs")
 }

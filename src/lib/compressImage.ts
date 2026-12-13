@@ -4,13 +4,13 @@ const JPEG_QUALITY = 0.82
 // Downscales and re-encodes an image in the browser before upload so
 // large camera photos (often 4000px+/5MB+) don't bloat storage and
 // slow down page loads, without any visible quality loss on screen.
-export async function compressImage(file: File): Promise<File> {
+export async function compressImage(file: File, maxDimension = MAX_DIMENSION): Promise<File> {
   if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') {
     return file
   }
 
   const bitmap = await createImageBitmap(file)
-  const scale = Math.min(1, MAX_DIMENSION / Math.max(bitmap.width, bitmap.height))
+  const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height))
   const width = Math.round(bitmap.width * scale)
   const height = Math.round(bitmap.height * scale)
 
