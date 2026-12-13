@@ -7,8 +7,10 @@ import { findRegularMatches } from '@/lib/specialsServer'
 
 export const maxDuration = 60
 
-// Fast, low-cost model: one photo costs a fraction of a cent.
+// Fast, low-cost model for everyone (about 1 KRW a photo); staff get the most
+// accurate one (about 30 KRW a photo) so the catalog they curate starts right.
 const MODEL = 'claude-haiku-5-5'
+const STAFF_MODEL = 'claude-opus-5-5'
 const MAX_BYTES = 3 * 1024 * 1024
 const MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const
 
@@ -58,6 +60,7 @@ export async function POST(request: NextRequest) {
   const session = await requireUser(request)
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const userId = session.user.id
+  const isStaff = session.user.role === 'ADMIN' || session.user.role === 'OWNER'
 
   if (!process.env.ANTHROPIC_API_KEY) {
     return NextResponse.json({ error: 'unavailable' }, { status: 503 })
@@ -80,9 +83,12 @@ export async function POST(request: NextRequest) {
   let result: Result | null = null
   try {
     const client = new Anthropic()
-    const response = await client.messages.create({
-      model: MODEL,
-      max_tokens: 4000,
+    const response = await client.beta.messages.create({
+      model: isStaff ? STAFF_MODEL : MODEL,
+      max_tokens: isStaff ? 8000 : 4000,
+      // Opus may decline a request on safety grounds; let the API retry it on
+      // a fallback model instead of failing. Haiku has no server-side fallback.
+      ...(isStaff ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
       output_config: { effort: 'low', format: { type: 'json_schema', schema: RESULT_SCHEMA } },
       messages: [
         {
