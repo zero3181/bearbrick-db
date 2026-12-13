@@ -103,12 +103,6 @@ export default function TopMenu() {
             </Link>
           )}
 
-          {session && (
-            <MenuLink href="/my-collection" onClick={() => setOpen(false)}>
-              {t('myCollectionStats')}
-            </MenuLink>
-          )}
-
           {isAdmin && (
             <>
               <MenuLink href="/admin/manage" onClick={() => setOpen(false)}>{t('adminHome')}</MenuLink>
