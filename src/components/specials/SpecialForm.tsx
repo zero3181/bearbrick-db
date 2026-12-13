@@ -91,6 +91,7 @@ export default function SpecialForm({
   canEditItem = true,
   hidden = false,
   onPickPhoto,
+  onRestoreOriginal,
   onOpenMatch,
   selfId,
   error,
@@ -104,6 +105,8 @@ export default function SpecialForm({
   canEditItem?: boolean
   hidden?: boolean
   onPickPhoto: (file: File) => void
+  // Set while the photo shown is an automatic crop of the one picked.
+  onRestoreOriginal?: () => void
   onOpenMatch?: (collectionId: string) => void
   // The collection row being edited, so it isn't offered as its own duplicate.
   selfId?: string
@@ -193,6 +196,9 @@ export default function SpecialForm({
         actions={[
           { key: 'camera', label: t('takePhoto'), icon: <CameraIcon />, photo: 'camera', onPhoto: onPickPhoto },
           { key: 'photos', label: t('library'), icon: <PhotosIcon />, photo: 'photos', onPhoto: onPickPhoto },
+          ...(onRestoreOriginal
+            ? [{ key: 'original', label: t('photoOriginal'), icon: <PhotosIcon />, onClick: onRestoreOriginal }]
+            : []),
           ...(values.photo
             ? [{ key: 'remove', label: t('photoRemove'), icon: <TrashIcon />, destructive: true, onClick: () => set('photo', null) }]
             : []),

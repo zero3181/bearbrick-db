@@ -273,6 +273,7 @@
     "linkFailedShort": "가져오지 못했어요.",
     "photoChange": "사진 바꾸기",
     "qtyDec": "수량 줄이기",
-    "qtyInc": "수량 늘리기"
+    "qtyInc": "수량 늘리기",
+    "photoOriginal": "원본 사진으로"
   }
 }

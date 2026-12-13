@@ -273,6 +273,7 @@
     "linkFailedShort": "取得できませんでした。",
     "photoChange": "写真を変更",
     "qtyDec": "数量を減らす",
-    "qtyInc": "数量を増やす"
+    "qtyInc": "数量を増やす",
+    "photoOriginal": "元の写真に戻す"
   }
 }

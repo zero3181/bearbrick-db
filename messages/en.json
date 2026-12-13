@@ -273,6 +273,7 @@
     "linkFailedShort": "Couldn't get that link.",
     "photoChange": "Change photo",
     "qtyDec": "Decrease quantity",
-    "qtyInc": "Increase quantity"
+    "qtyInc": "Increase quantity",
+    "photoOriginal": "Use Original Photo"
   }
 }

@@ -16,6 +16,7 @@ import SheetNav, { navTextButton } from '@/components/specials/SheetNav'
 import { SearchIcon } from '@/components/specials/icons'
 import Skeleton from '@/components/Skeleton'
 import { compressImage } from '@/lib/compressImage'
+import { cropImage, type CropBox } from '@/lib/cropImage'
 import { formToBody, resolvePhotoUrl } from '@/lib/specialsClient'
 import { lastSavedDefaults, rememberSaved, takePendingPhoto } from '@/lib/specialsDraft'
 import type { RegularMatch } from '@/lib/specials'
@@ -32,6 +33,7 @@ type AnalyzeResult = {
   otherSize: number | null
   releaseYear: number | null
   regular: RegularMatch[]
+  box: CropBox | null
 }
 
 const LIST = '/my-collection?tab=special'
@@ -62,6 +64,12 @@ export default function NewSpecialPage() {
   // answer must not overwrite them.
   const touched = useRef<Set<AiField>>(new Set())
   const analyzeRun = useRef(0)
+  // The photo as picked, kept while the form shows the AI-cropped version.
+  const [original, setOriginal] = useState<File | null>(null)
+  const currentPhoto = useRef<File | null>(null)
+  useEffect(() => {
+    currentPhoto.current = values.photo?.kind === 'file' ? values.photo.file : null
+  }, [values.photo])
 
   const leave = () => {
     analyzeRun.current++
@@ -127,6 +135,18 @@ export default function NewSpecialPage() {
       setAiName(r.name || null)
       // The sparkle marks say what AI filled; only an empty name needs words.
       setNotice(r.name ? null : t('aiLowConfidence'))
+
+      // Screenshots and shelf shots: keep just the figure.
+      if (r.box) {
+        try {
+          const cropped = await cropImage(file, r.box)
+          if (run !== analyzeRun.current || cropped === file) return
+          // The person may have picked another photo meanwhile.
+          if (currentPhoto.current !== file) return
+          setValues((prev) => ({ ...prev, photo: { kind: 'file', file: cropped, preview: URL.createObjectURL(cropped) } }))
+          setOriginal(file)
+        } catch {}
+      }
     } catch {
       if (run === analyzeRun.current) setNotice(t('aiFailed'))
     } finally {
@@ -134,7 +154,14 @@ export default function NewSpecialPage() {
     }
   }
 
+  const restoreOriginal = () => {
+    if (!original) return
+    setValues((v) => ({ ...v, photo: { kind: 'file', file: original, preview: URL.createObjectURL(original) } }))
+    setOriginal(null)
+  }
+
   const onPhoto = (file: File, first = false) => {
+    setOriginal(null)
     const photo = { kind: 'file' as const, file, preview: URL.createObjectURL(file) }
     if (first) startForm('photo', { photo })
     else setValues((v) => ({ ...v, photo }))
@@ -336,6 +363,7 @@ export default function NewSpecialPage() {
           analyzing={analyzing}
           notice={notice}
           onPickPhoto={(file) => onPhoto(file)}
+          onRestoreOriginal={original ? restoreOriginal : undefined}
           onOpenMatch={(id) => router.push(`/my-collection/special/${id}`)}
           error={error}
         />

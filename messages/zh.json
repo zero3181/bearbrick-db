@@ -273,6 +273,7 @@
     "linkFailedShort": "无法获取该链接。",
     "photoChange": "更换照片",
     "qtyDec": "减少数量",
-    "qtyInc": "增加数量"
+    "qtyInc": "增加数量",
+    "photoOriginal": "恢复原图"
   }
 }
