@@ -133,14 +133,15 @@ export async function GET(request: NextRequest) {
     superSecretTotal,
   }
 
-  // Sort using the same series/category/secret ordering as the browse grid,
-  // reusing sortBearbricks purely for its comparator - collapseBasicGroup is
-  // NOT applied here either, for the same reason as the aggregates above.
+  // Newest series first, and inside each series the same order as that
+  // series' page on the home grid (sortBearbricks). sortBearbricks alone puts
+  // category before series, which would mix series together here.
+  // collapseBasicGroup is NOT applied, for the same reason as the aggregates.
   const ownedSorted = sortBearbricks(
     bearbricks
       .filter((b) => ownedIds.has(b.id))
       .map((b) => ({ ...b, category: b.categories }))
-  )
+  ).sort((a, b) => (b.series?.number ?? -1) - (a.series?.number ?? -1))
   const ownedItems = ownedSorted.map((b) => {
     const isBasicNonSecret = b.categories?.name === 'Basic' && !b.isSecret
     return {
